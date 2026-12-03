@@ -1,0 +1,22 @@
+server:
+  port: ${INTELLIGENCE_SERVICE_PORT:8081}
+
+spring:
+  application:
+    name: nexus-intelligence-service
+  data:
+    mongodb:
+      uri: ${MONGODB_URI:mongodb://localhost:27017/nexus_lmis?connectTimeoutMS=2000&serverSelectionTimeoutMS=2000}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: when_authorized
+
+nexus:
+  intelligence:
+    version: 0.1.0

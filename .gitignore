@@ -1,0 +1,48 @@
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+*.crt
+
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Frontend build & test artifacts
+frontend/dist/
+frontend/build/
+frontend/coverage/
+
+# Java / Maven / Gradle
+backend/intelligence-service/target/
+backend/intelligence-service/.mvn/wrapper/maven-wrapper.jar
+*.jar
+*.war
+*.ear
+*.class
+hs_err_pid*
+
+# IDE & OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs & Runtime Data
+logs/
+*.log
+tmp/
+temp/
+
+# Data pipelines (keep directory structure and small samples, ignore raw/processed dumps)
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
