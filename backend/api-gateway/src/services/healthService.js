@@ -1,18 +1,24 @@
 import { env } from '../config/env.js';
 
-async function probeIntelligenceService() {
+async function probeIntelligenceEndpoint(path) {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 2000);
 
   try {
-    const response = await fetch(`${env.intelligenceServiceUrl}/internal/health`, {
+    const response = await fetch(`${env.intelligenceServiceUrl}${path}`, {
       signal: controller.signal
     });
-    if (!response.ok) {
-      return { status: 'degraded', httpStatus: response.status };
+    const body = await response.json().catch(() => null);
+
+    if (response.ok) {
+      return { status: 'up', httpStatus: response.status, details: body };
     }
-    const body = await response.json();
-    return { status: 'up', details: body };
+
+    return {
+      status: response.status === 503 ? 'not_ready' : 'degraded',
+      httpStatus: response.status,
+      details: body
+    };
   } catch (error) {
     return {
       status: 'unreachable',
@@ -23,9 +29,13 @@ async function probeIntelligenceService() {
   }
 }
 
+/**
+ * Process liveness status (always reflects whether API Gateway itself is running).
+ */
 export async function getGatewayHealth({ deep = false } = {}) {
   const baseHealth = {
     status: 'ok',
+    check: 'liveness',
     service: 'nexus-api-gateway',
     version: '0.1.0',
     environment: env.nodeEnv,
@@ -37,12 +47,37 @@ export async function getGatewayHealth({ deep = false } = {}) {
     return baseHealth;
   }
 
-  const intelligenceStatus = await probeIntelligenceService();
+  const intelligenceLiveness = await probeIntelligenceEndpoint('/internal/health');
 
   return {
     ...baseHealth,
     dependencies: {
-      intelligenceService: intelligenceStatus
+      intelligenceService: intelligenceLiveness
+    }
+  };
+}
+
+/**
+ * Dependency readiness check (returns ready=false -> HTTP 503 when mandatory downstream fails).
+ */
+export async function getGatewayReadiness({
+  intelligenceProbe = () => probeIntelligenceEndpoint('/internal/ready')
+} = {}) {
+  const intelligenceStatus = await intelligenceProbe();
+  const isReady = intelligenceStatus.status === 'up';
+
+  return {
+    ready: isReady,
+    payload: {
+      status: isReady ? 'ready' : 'not_ready',
+      check: 'readiness',
+      service: 'nexus-api-gateway',
+      version: '0.1.0',
+      environment: env.nodeEnv,
+      timestamp: new Date().toISOString(),
+      dependencies: {
+        intelligenceService: intelligenceStatus
+      }
     }
   };
 }

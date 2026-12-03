@@ -34,9 +34,9 @@ flowchart LR
 | Layer | Technology | Responsibilities | Day 1 Status |
 | :--- | :--- | :--- | :--- |
 | **Presentation** | React 18, Tailwind CSS, Recharts, Leaflet | Dashboards, geospatial choropleth maps, forecasts, exports | **Shell Implemented** (Login placeholder, sidebar, topbar, overview shell, Recharts & Leaflet containers) |
-| **API Gateway** | Node.js, Express, Zod | Routing, JWT auth, RBAC, rate limiting, validation, health aggregation | **Foundation Implemented** (`GET /api/health`, Zod validation, structured JSON logger, centralized error handler) |
+| **API Gateway** | Node.js, Express, Zod | Routing, JWT auth, RBAC, rate limiting, validation, health aggregation | **Foundation Implemented** (`GET /api/health` liveness, `GET /api/ready` readiness, Zod validation, structured JSON logger, centralized error handler) |
 | **Ingestion & Streaming** | Apache Kafka (KRaft) | Job & training data producers/consumers, deduplication, retries, DLT | **Kafka Configured in Compose; Service Placeholder Created** |
-| **Intelligence** | Node.js, Express, MongoDB Driver, Worker Threads | Demand-supply gap engine, time-series forecasting, ranking, recommendations | **Foundation Implemented** (`GET /internal/health`, Zod validation, MongoDB repository/model layers) |
+| **Intelligence** | Node.js, Express, MongoDB Driver, Worker Threads | Demand-supply gap engine, time-series forecasting, ranking, recommendations | **Foundation Implemented** (`GET /internal/health` liveness, `GET /internal/ready` readiness, Zod validation, MongoDB repository/model layers) |
 | **Storage & Cache** | MongoDB 7.0, Redis 7.4 | Domain collections, dashboard/forecast caching, distributed rate limiting | **Configured in Docker Compose** |
 | **Observability** | Prometheus, Grafana | API latency, error rates, Kafka consumer lag, Redis monitoring | **Scaffold Config Created** |
 
@@ -45,3 +45,20 @@ flowchart LR
 - `docker-compose.yml` separates `nexus-edge` (public-facing `frontend` and `api-gateway`) from `nexus-internal` (`internal: true`), preventing direct external access to MongoDB, Redis, Kafka, and the internal Node.js Intelligence Service.
 - For local developer inspection only, `infrastructure/docker/docker-compose.dev.yml` binds internal ports exclusively to `127.0.0.1`.
 - Secrets are injected strictly via environment variables (`.env`, never committed).
+
+## 4. Health Semantics (Liveness vs. Readiness)
+
+Both Node.js backend services enforce strict separation between liveness and readiness:
+- **Liveness (`GET /api/health`, `GET /internal/health`):** Returns `200 OK` whenever the Node.js HTTP server is responsive, without failing on external DB outages.
+- **Readiness (`GET /api/ready`, `GET /internal/ready`):** Verifies mandatory runtime dependencies (`MongoDB` ping in `intelligence-service`; downstream `intelligence-service` readiness in `api-gateway`) and returns **HTTP `503 Service Unavailable`** (`status: "not_ready"`) when any mandatory dependency is unreachable or unhealthy.
+
+## 5. CPU-Bound Compute & Worker Threads Strategy (Planned for Intelligence Phase)
+
+Because Node.js executes JavaScript on a single event loop, CPU-intensive analytical workloads in `backend/intelligence-service`—specifically **multi-district time-series forecasting** and **batch demand-supply gap & severity ranking runs**—must not run on the main HTTP thread.
+
+- **Execution Isolation:** Offload forecasting loops and matrix/regression computations to a bounded `node:worker_threads` pool (`Math.max(1, os.cpus().length - 1)` workers, capped via env config) so `/internal/health`, `/internal/ready`, and fast read endpoints remain non-blocking.
+- **Workload Boundaries:**
+  - *Main Thread:* Request validation (Zod), MongoDB queries/aggregation reads, result persistence, and job dispatch.
+  - *Worker Threads:* Time-series smoothing/forecasting (Holt-Winters, moving average, trend regression), district-trade gap scoring, and batch recommendation generation.
+- **Data Transfer & Backpressure:** Pass lean numeric arrays/plain JSON (or `Float64Array` buffers for large historical series) via structured clone/transferables, enforce per-job execution timeouts, and queue excess batch jobs with bounded concurrency to prevent OOM crashes.
+- **Implementation Schedule:** Worker pool scaffolding and forecasting algorithms are scheduled for **Phase 3 (Days 10–13)** and are intentionally not implemented prematurely on Day 1.
