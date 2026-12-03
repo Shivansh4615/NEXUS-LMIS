@@ -49,10 +49,10 @@ Returns API Gateway liveness and optionally probes downstream `intelligence-serv
 ---
 
 ### `GET /internal/health` (`intelligence-service`)
-Returns Spring Boot Intelligence Service liveness and optional MongoDB connectivity ping.
+Returns Node.js Intelligence Service liveness and optional MongoDB connectivity ping.
 
 **Query Parameters:**
-- `checkDb` (optional, `boolean`, default `false`): When `true`, executes a `ping: 1` command against MongoDB and reports `"up"`, `"degraded"`, or `"unreachable"`. Non-boolean values return `400 INVALID_PARAMETER`.
+- `checkDb` (optional, `"true" | "false"`, default `"false"`): When `"true"`, executes a `ping: 1` command against MongoDB and reports `"up"`, `"degraded"`, or `"unreachable"`. Invalid values return `400 INVALID_PARAMETER`.
 
 **Sample Response (`200 OK`):**
 ```json
@@ -60,15 +60,14 @@ Returns Spring Boot Intelligence Service liveness and optional MongoDB connectiv
   "status": "ok",
   "service": "nexus-intelligence-service",
   "version": "0.1.0",
-  "timestamp": "2026-12-03T04:55:00.000Z",
+  "runtime": "nodejs",
+  "uptimeSeconds": 12,
+  "timestamp": "2026-12-03T05:05:00.000Z",
   "dependencies": {
     "mongodb": "skipped"
   }
 }
 ```
-
-### `GET /actuator/health` (`intelligence-service`)
-Spring Boot Actuator health endpoint for infrastructure monitoring.
 
 ---
 

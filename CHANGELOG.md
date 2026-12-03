@@ -2,6 +2,12 @@
 
 All notable changes to **NEXUS LMIS** are documented in this file.
 
+## [0.1.1] - Day 1 Stack Alignment: Node.js Intelligence Service
+
+### Changed
+- Replaced the Java/Spring Boot `backend/intelligence-service` implementation with a Node.js + Express + MongoDB Driver service on port `8081`, retaining the `GET /internal/health` contract and modular layer structure (`config`, `controllers`, `middleware`, `models`, `repositories`, `routes`, `services`, `validators`, `tests`).
+- Updated `docker-compose.yml`, `.github/workflows/ci.yml`, `.env.example`, `.gitignore`, Prometheus/Grafana placeholders, frontend label, `README.md`, and `docs/*` (including `ADR-005`) to reflect the unified Node.js backend stack.
+
 ## [0.1.0] - Day 1: Project Initialisation and System Architecture
 
 ### Added
