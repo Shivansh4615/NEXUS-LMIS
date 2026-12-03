@@ -2,6 +2,14 @@
 
 All notable changes to **NEXUS LMIS** are documented in this file.
 
+## [0.1.1] - Day 1 Stack Alignment: Node.js Intelligence Service
+
+### Changed
+- Replaced the Java/Spring Boot `backend/intelligence-service` implementation with a Node.js + Express + MongoDB Driver service on port `8081`, retaining the modular layer structure (`config`, `controllers`, `middleware`, `models`, `repositories`, `routes`, `services`, `tests`).
+- Separated liveness (`GET /api/health`, `GET /internal/health` -> `200`) from readiness (`GET /api/ready`, `GET /internal/ready` -> `200` when MongoDB/downstream ready, `503` when unavailable) across both backend services and Docker healthchecks.
+- Documented the `node:worker_threads` strategy for CPU-bound forecasting and batch gap calculations in `docs/architecture.md` and `ADR-005`.
+- Updated `docker-compose.yml`, `.github/workflows/ci.yml`, `.env.example`, `.gitignore`, Prometheus/Grafana placeholders, frontend labels, `README.md`, and `docs/*` to reflect the unified Node.js backend stack.
+
 ## [0.1.0] - Day 1: Project Initialisation and System Architecture
 
 ### Added

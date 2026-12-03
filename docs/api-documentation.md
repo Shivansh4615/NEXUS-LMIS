@@ -11,25 +11,75 @@
 
 ## 2. Implemented Endpoints (Day 1)
 
-### `GET /api/health` (`api-gateway`)
-Returns API Gateway liveness and optionally probes downstream `intelligence-service`.
+### Liveness Probes (Process Running)
+
+#### `GET /api/health` (`api-gateway`)
+Returns API Gateway process liveness (`200 OK`). Optionally probes `GET /internal/health` when `?deep=true`.
 
 **Query Parameters:**
-- `deep` (optional, `"true" | "false"`, default `"false"`): When `"true"`, probes `GET /internal/health`. Invalid values return `400 VALIDATION_ERROR`.
+- `deep` (optional, `"true" | "false"`, default `"false"`): Invalid values return `400 VALIDATION_ERROR`.
 
 **Sample Response (`200 OK`):**
 ```json
 {
   "status": "ok",
+  "check": "liveness",
   "service": "nexus-api-gateway",
   "version": "0.1.0",
   "environment": "development",
   "uptimeSeconds": 12,
-  "timestamp": "2026-12-03T04:55:00.000Z"
+  "timestamp": "2026-12-03T05:10:00.000Z"
 }
 ```
 
-**Error Format (`400` / `404` / `500`):**
+#### `GET /internal/health` (`intelligence-service`)
+Returns Intelligence Service process liveness (`200 OK`).
+
+**Sample Response (`200 OK`):**
+```json
+{
+  "status": "ok",
+  "check": "liveness",
+  "service": "nexus-intelligence-service",
+  "version": "0.1.0",
+  "runtime": "nodejs",
+  "uptimeSeconds": 12,
+  "timestamp": "2026-12-03T05:10:00.000Z"
+}
+```
+
+---
+
+### Readiness Probes (Mandatory Dependencies Available)
+
+#### `GET /internal/ready` (`intelligence-service`)
+Pings mandatory **MongoDB** dependency (`ping: 1` with 1.5s timeout).
+- Returns **`200 OK`** (`status: "ready"`) when MongoDB responds `"up"`.
+- Returns **`503 Service Unavailable`** (`status: "not_ready"`) when MongoDB is `"unreachable"` or `"degraded"`.
+
+**Sample Failure Response (`503 Service Unavailable`):**
+```json
+{
+  "status": "not_ready",
+  "check": "readiness",
+  "service": "nexus-intelligence-service",
+  "version": "0.1.0",
+  "runtime": "nodejs",
+  "timestamp": "2026-12-03T05:10:00.000Z",
+  "dependencies": {
+    "mongodb": "unreachable"
+  }
+}
+```
+
+#### `GET /api/ready` (`api-gateway`)
+Probes mandatory downstream `intelligence-service` readiness (`GET /internal/ready`).
+- Returns **`200 OK`** (`status: "ready"`) when `intelligence-service` and its mandatory MongoDB dependency are ready.
+- Returns **`503 Service Unavailable`** (`status: "not_ready"`) when `intelligence-service` is unreachable or returns `503`.
+
+---
+
+### Standard Error Format (`400` / `404` / `500`)
 ```json
 {
   "status": "error",
@@ -42,33 +92,9 @@ Returns API Gateway liveness and optionally probes downstream `intelligence-serv
       }
     }
   },
-  "timestamp": "2026-12-03T04:55:00.000Z"
+  "timestamp": "2026-12-03T05:10:00.000Z"
 }
 ```
-
----
-
-### `GET /internal/health` (`intelligence-service`)
-Returns Spring Boot Intelligence Service liveness and optional MongoDB connectivity ping.
-
-**Query Parameters:**
-- `checkDb` (optional, `boolean`, default `false`): When `true`, executes a `ping: 1` command against MongoDB and reports `"up"`, `"degraded"`, or `"unreachable"`. Non-boolean values return `400 INVALID_PARAMETER`.
-
-**Sample Response (`200 OK`):**
-```json
-{
-  "status": "ok",
-  "service": "nexus-intelligence-service",
-  "version": "0.1.0",
-  "timestamp": "2026-12-03T04:55:00.000Z",
-  "dependencies": {
-    "mongodb": "skipped"
-  }
-}
-```
-
-### `GET /actuator/health` (`intelligence-service`)
-Spring Boot Actuator health endpoint for infrastructure monitoring.
 
 ---
 

@@ -18,15 +18,6 @@ frontend/dist/
 frontend/build/
 frontend/coverage/
 
-# Java / Maven / Gradle
-backend/intelligence-service/target/
-backend/intelligence-service/.mvn/wrapper/maven-wrapper.jar
-*.jar
-*.war
-*.ear
-*.class
-hs_err_pid*
-
 # IDE & OS
 .idea/
 *.iml

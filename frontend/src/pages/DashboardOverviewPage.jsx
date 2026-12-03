@@ -28,7 +28,7 @@ export default function DashboardOverviewPage() {
     },
     {
       title: 'Forecasting Engine',
-      value: 'Spring Boot Ready',
+      value: 'Node.js Ready',
       subtitle: 'Time-series engine scheduled next phase',
       icon: Database
     },

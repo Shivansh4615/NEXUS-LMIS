@@ -36,7 +36,7 @@ export default function App() {
             element={
               <SectionPlaceholderPage
                 title="Skill Demand Forecasts"
-                description="Time-series demand projections powered by the Spring Boot Intelligence Engine."
+                description="Time-series demand projections powered by the Node.js Intelligence Engine."
                 scheduledPhase="Planned: Intelligence Engine Phase"
               />
             }
