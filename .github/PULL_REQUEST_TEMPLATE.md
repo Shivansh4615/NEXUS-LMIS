@@ -10,7 +10,7 @@
 ## Tests Performed
 - [ ] Frontend build & tests (`npm test`, `npm run build`)
 - [ ] API Gateway tests (`npm test`)
-- [ ] Intelligence Service tests (`./mvnw test`)
+- [ ] Intelligence Service tests (`npm test` in `backend/intelligence-service`)
 - [ ] Docker Compose validation (`docker compose config -q`)
 
 ## Screenshots (if relevant)

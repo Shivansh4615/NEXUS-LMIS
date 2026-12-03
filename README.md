@@ -27,7 +27,7 @@ India's skilling ecosystem trains lakhs of candidates every year across ITIs, PM
 | :--- | :--- | :--- |
 | **Presentation Shell** | React + Tailwind + Recharts + Leaflet layout, sidebar, topbar, login placeholder | **Implemented (Day 1)** |
 | **API Gateway** | Express.js foundation, env config, Zod validation, structured logging, error handling, `GET /api/health` | **Implemented (Day 1)** |
-| **Intelligence Service** | Spring Boot 3.4 + Actuator + MongoDB layer skeleton + `GET /internal/health` | **Implemented (Day 1)** |
+| **Intelligence Service** | Node.js + Express + MongoDB driver layer skeleton + `GET /internal/health` | **Implemented (Day 1)** |
 | **Infrastructure** | Docker Compose (MongoDB, Redis, Kafka KRaft, services), Redis config, CI workflow | **Configured (Day 1 — Docker runtime not yet verified locally)** |
 | **Ingestion & Streaming** | Kafka producers/consumers, deduplication, retry & DLT handling | Planned |
 | **Auth & RBAC** | JWT authentication, role-based access control | Planned |
@@ -38,7 +38,7 @@ India's skilling ecosystem trains lakhs of candidates every year across ITIs, PM
 
 - **Frontend:** React 18, JavaScript, Vite, Tailwind CSS, React Router, Axios, Recharts, Leaflet (`react-leaflet`)
 - **Application & API Gateway:** Node.js, Express.js, Zod, Helmet, CORS
-- **Intelligence Engine:** Java 21 (targeting JDK 21 on JDK 24 runtime), Spring Boot 3.4.5, Spring Web, Spring Boot Actuator, Spring Data MongoDB
+- **Intelligence Engine:** Node.js, Express.js, Zod, MongoDB Driver, Worker Threads (for CPU-bound forecasting)
 - **Event Streaming:** Apache Kafka 3.8.1 (KRaft mode)
 - **Storage & Caching:** MongoDB 7.0, Redis 7.4
 - **Infrastructure & Observability:** Docker, Docker Compose, Prometheus, Grafana, GitHub Actions
@@ -50,7 +50,7 @@ flowchart TB
     User["MSDE / NCVET / State Planners"] --> FE["React Dashboard\n(Tailwind + Recharts + Leaflet)"]
     FE -->|REST / HTTPS| GW["Node.js + Express API Gateway\n(:5000 | Validation, Auth, Rate Limiting)"]
 
-    GW -->|Internal HTTP| INTEL["Java Spring Boot Intelligence Service\n(:8081 | Gap Engine, Forecasting, Ranking)"]
+    GW -->|Internal HTTP| INTEL["Node.js Intelligence Service\n(:8081 | Gap Engine, Forecasting, Ranking)"]
     GW -->|Cache & Rate Limit| REDIS[("Redis 7.4\n(:6379)")]
     GW -->|Ingestion Events| KAFKA["Apache Kafka 3.8 KRaft\n(:9092 | Raw / Clean / DLT Topics)"]
 
@@ -74,7 +74,7 @@ NEXUS-LMIS/
 ├── backend/
 │   ├── api-gateway/              # Node.js + Express API gateway
 │   ├── ingestion-service/        # Kafka ingestion service (placeholder for Ingestion Phase)
-│   └── intelligence-service/     # Java Spring Boot intelligence engine
+│   └── intelligence-service/     # Node.js intelligence & forecasting engine
 ├── data/
 │   ├── raw/                      # Git-ignored raw ingested feeds
 │   ├── processed/                # Git-ignored cleaned datasets
@@ -101,7 +101,6 @@ NEXUS-LMIS/
 
 ### Prerequisites
 - **Node.js** >= 22 (tested on v24.13.0) & **npm**
-- **Java JDK** >= 21 (tested on JDK 24.0.2; Maven Wrapper `./mvnw` / `mvnw.cmd` included)
 - **Docker Desktop** (for running MongoDB, Redis, Kafka, and containerized services)
 
 ### 1. Configure Environment Variables
@@ -122,8 +121,9 @@ Verify: `GET http://localhost:5000/api/health`
 ### 3. Run Intelligence Service (`backend/intelligence-service`)
 ```bash
 cd backend/intelligence-service
-./mvnw test          # Windows: .\mvnw.cmd test
-./mvnw spring-boot:run
+npm install
+npm test
+npm run dev
 ```
 Verify: `GET http://localhost:8081/internal/health`
 
@@ -161,7 +161,6 @@ docker compose -f docker-compose.yml -f infrastructure/docker/docker-compose.dev
 Currently implemented Day 1 endpoints:
 - `GET /api/health` (`api-gateway`, port `5000`) — Returns gateway liveness; supports `?deep=true` to probe `intelligence-service`.
 - `GET /internal/health` (`intelligence-service`, port `8081`) — Returns intelligence service liveness; supports `?checkDb=true` to ping MongoDB.
-- `GET /actuator/health` (`intelligence-service`, port `8081`) — Spring Boot Actuator health endpoint.
 
 Full API contracts and planned domain routes are tracked in [docs/api-documentation.md](docs/api-documentation.md).
 

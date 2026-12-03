@@ -84,8 +84,10 @@ services:
     container_name: nexus-intelligence-service
     restart: unless-stopped
     environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
       INTELLIGENCE_SERVICE_PORT: 8081
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      MONGO_DB_NAME: ${MONGO_DB_NAME:-nexus_lmis}
       MONGODB_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME:-nexus_admin}:${MONGO_INITDB_ROOT_PASSWORD:-change_me_mongo_password}@mongodb:27017/${MONGO_DB_NAME:-nexus_lmis}?authSource=admin
     depends_on:
       mongodb:
@@ -93,11 +95,17 @@ services:
     networks:
       - nexus-internal
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8081/internal/health | grep -q '\"status\":\"ok\"'"]
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8081/internal/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+        ]
       interval: 20s
       timeout: 5s
       retries: 5
-      start_period: 30s
+      start_period: 15s
 
   api-gateway:
     build:

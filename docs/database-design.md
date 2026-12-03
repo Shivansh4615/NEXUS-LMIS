@@ -6,7 +6,7 @@ NEXUS LMIS uses **MongoDB 7.0** as its primary operational and analytical docume
 
 ## 2. Implemented Schema (Day 1)
 
-### `system_metadata` (Spring Data MongoDB — Implemented in `backend/intelligence-service`)
+### `system_metadata` (Node.js MongoDB Driver + Zod — Implemented in `backend/intelligence-service`)
 Tracks dataset ingestion timestamps, model version metadata, and system execution markers.
 
 | Field | Type | Notes |
