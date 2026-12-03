@@ -1,0 +1,33 @@
+# 20-Day Development Roadmap — NEXUS LMIS
+
+This roadmap breaks the 20-day engineering lifecycle into clear milestones, dependencies, and verification gates.
+
+## Phase 1: Foundation & Data Engineering (Days 1–5)
+- **Day 1 (Completed):** Monorepo setup, branching strategy, React shell, Express API Gateway foundation, Spring Boot Intelligence Service foundation, Docker Compose & infrastructure configuration, initial documentation, CI pipeline.
+- **Day 2:** Labour-market data collection strategy, synthetic/public dataset sourcing (job demand, ITI capacity, certified supply, India district/trade taxonomy) under `data/sample/`.
+- **Day 3:** Data cleaning, NSQF trade & LGD district normalisation scripts, validation rules.
+- **Day 4:** MongoDB domain schemas, Mongoose/Spring Data models, compound indexes, seed pipelines.
+- **Day 5:** Apache Kafka producers & consumers (`ingestion-service`), raw/clean topics, idempotent deduplication, retry & dead-letter topic (DLT) handling.
+
+## Phase 2: Core Backend, Caching & Security (Days 6–9)
+- **Day 6:** Redis integration in `api-gateway` (dashboard/forecast caching, TTL strategy, cache invalidation, distributed rate limiting).
+- **Day 7:** JWT authentication, password hashing, Role-Based Access Control (MSDE, NCVET, State, District roles), audit logging.
+- **Day 8:** Core Gateway analytical & metadata APIs (sectors, trades, districts, job demand, training capacity) with pagination & validation.
+- **Day 9:** Gateway-to-Intelligence internal integration contract, circuit-breaking/timeouts, end-to-end API integration tests.
+
+## Phase 3: Intelligence & Forecasting Engine (Days 10–13)
+- **Day 10:** Demand-supply gap computation engine (absolute gap, gap ratio, capacity utilization) in Spring Boot.
+- **Day 11:** Historical trend analysis and time-series forecasting models (seasonal/moving-average/Holt-Winters/regression baseline in Java) for district & sector demand.
+- **Day 12:** Trade & district severity ranking algorithm (shortage vs. oversupply classification).
+- **Day 13:** Training seat reallocation recommendation engine with explainable rationale and confidence scores.
+
+## Phase 4: Interactive Frontend Dashboards (Days 14–17)
+- **Day 14:** Auth flow in React, protected routes, National Overview KPIs & demand-vs-supply Recharts visualisations.
+- **Day 15:** State & District interactive Leaflet choropleth/marker analytics with drilldown filters.
+- **Day 16:** Sector & Trade analytics, Time-Series Forecast visualisations with confidence bands, Shortage & Oversupply alert console.
+- **Day 17:** Capacity Recommendations view, CSV/PDF report exports, responsive UX & accessibility polish.
+
+## Phase 5: Observability, Hardening & Deployment (Days 18–20)
+- **Day 18:** Prometheus metrics instrumentation (`/metrics` in Node.js, `/actuator/prometheus` in Java) & Grafana provisioning dashboards.
+- **Day 19:** Full-stack Docker Compose integration testing, load/smoke testing, security review.
+- **Day 20:** Final CI/CD hardening, production deployment guide, demo walkthrough, and final system verification.

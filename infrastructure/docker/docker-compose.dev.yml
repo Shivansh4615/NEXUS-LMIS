@@ -1,0 +1,16 @@
+# Optional Development Override — Exposes internal ports to localhost ONLY for debugging
+# Usage: docker compose -f docker-compose.yml -f infrastructure/docker/docker-compose.dev.yml up -d
+
+services:
+  mongodb:
+    ports:
+      - "127.0.0.1:27017:27017"
+  redis:
+    ports:
+      - "127.0.0.1:6379:6379"
+  kafka:
+    ports:
+      - "127.0.0.1:9092:9092"
+  intelligence-service:
+    ports:
+      - "127.0.0.1:8081:8081"

@@ -1,1 +1,177 @@
-# Nexus LMIS
+# NEXUS LMIS
+
+**AI-Powered National Labour Market Intelligence and Skill Demand-Supply Forecasting System**
+
+> *Bridging India's Skills Today with Tomorrow's Workforce Demand.*
+
+---
+
+## 1. Problem Statement
+
+India's skilling ecosystem trains lakhs of candidates every year across ITIs, PMKVY centres, and sector skill councils, yet training capacity is frequently misaligned with actual industry demand at the district and trade level. Some trades experience persistent oversupply of certified candidates, while emerging sectors suffer acute shortages of skilled workers.
+
+**NEXUS LMIS** converts fragmented job-demand and training-supply data into actionable planning intelligence for **MSDE**, **NCVET**, and **State Skill Development Missions (SSDMs)**.
+
+## 2. Objectives
+
+- Analyse industry labour demand across sectors, trades, states, and districts.
+- Compare live/historical job demand against certified candidate supply and ITI/training seat capacity.
+- Forecast future skill demand using time-series models.
+- Detect and rank oversupply and undersupply severity by district and trade.
+- Recommend actionable training capacity and seat reallocation adjustments.
+- Deliver interactive national, state, and district dashboards with geospatial and trend visualisations.
+
+## 3. Core Features (Target Architecture vs. Current Status)
+
+| Module | Capability | Current Status |
+| :--- | :--- | :--- |
+| **Presentation Shell** | React + Tailwind + Recharts + Leaflet layout, sidebar, topbar, login placeholder | **Implemented (Day 1)** |
+| **API Gateway** | Express.js foundation, env config, Zod validation, structured logging, error handling, `GET /api/health` | **Implemented (Day 1)** |
+| **Intelligence Service** | Spring Boot 3.4 + Actuator + MongoDB layer skeleton + `GET /internal/health` | **Implemented (Day 1)** |
+| **Infrastructure** | Docker Compose (MongoDB, Redis, Kafka KRaft, services), Redis config, CI workflow | **Configured (Day 1 — Docker runtime not yet verified locally)** |
+| **Ingestion & Streaming** | Kafka producers/consumers, deduplication, retry & DLT handling | Planned |
+| **Auth & RBAC** | JWT authentication, role-based access control | Planned |
+| **Forecasting & Gap Engine** | Time-series demand forecasting, gap index, trade/district ranking, seat recommendations | Planned |
+| **Observability** | Prometheus metrics scraping & Grafana dashboards | Planned (config placeholders added) |
+
+## 4. Technology Stack
+
+- **Frontend:** React 18, JavaScript, Vite, Tailwind CSS, React Router, Axios, Recharts, Leaflet (`react-leaflet`)
+- **Application & API Gateway:** Node.js, Express.js, Zod, Helmet, CORS
+- **Intelligence Engine:** Java 21 (targeting JDK 21 on JDK 24 runtime), Spring Boot 3.4.5, Spring Web, Spring Boot Actuator, Spring Data MongoDB
+- **Event Streaming:** Apache Kafka 3.8.1 (KRaft mode)
+- **Storage & Caching:** MongoDB 7.0, Redis 7.4
+- **Infrastructure & Observability:** Docker, Docker Compose, Prometheus, Grafana, GitHub Actions
+
+## 5. System Architecture
+
+```mermaid
+flowchart TB
+    User["MSDE / NCVET / State Planners"] --> FE["React Dashboard\n(Tailwind + Recharts + Leaflet)"]
+    FE -->|REST / HTTPS| GW["Node.js + Express API Gateway\n(:5000 | Validation, Auth, Rate Limiting)"]
+
+    GW -->|Internal HTTP| INTEL["Java Spring Boot Intelligence Service\n(:8081 | Gap Engine, Forecasting, Ranking)"]
+    GW -->|Cache & Rate Limit| REDIS[("Redis 7.4\n(:6379)")]
+    GW -->|Ingestion Events| KAFKA["Apache Kafka 3.8 KRaft\n(:9092 | Raw / Clean / DLT Topics)"]
+
+    KAFKA --> ING["Ingestion Service\n(Producers / Consumers — Planned)"]
+    ING --> MONGO[("MongoDB 7.0\n(:27017)")]
+    INTEL --> MONGO
+    GW --> MONGO
+
+    PROM["Prometheus\n(Planned Scrape)"] -.-> GW
+    PROM -.-> INTEL
+    GRAF["Grafana\n(Planned Dashboards)"] -.-> PROM
+```
+
+See [docs/architecture.md](docs/architecture.md) for detailed layer responsibilities and network boundaries.
+
+## 6. Repository Structure
+
+```text
+NEXUS-LMIS/
+├── frontend/                     # React + Vite + Tailwind + Recharts + Leaflet shell
+├── backend/
+│   ├── api-gateway/              # Node.js + Express API gateway
+│   ├── ingestion-service/        # Kafka ingestion service (placeholder for Ingestion Phase)
+│   └── intelligence-service/     # Java Spring Boot intelligence engine
+├── data/
+│   ├── raw/                      # Git-ignored raw ingested feeds
+│   ├── processed/                # Git-ignored cleaned datasets
+│   └── sample/                   # Small synthetic/sample fixtures
+├── infrastructure/
+│   ├── docker/                   # Optional local dev compose override
+│   ├── kafka/                    # Kafka topic plan & KRaft notes
+│   ├── redis/                    # Redis server configuration
+│   ├── prometheus/               # Prometheus scrape configuration scaffold
+│   └── grafana/                  # Grafana provisioning placeholder
+├── docs/                         # Architecture, DB, API, roadmap & decision logs
+├── .github/
+│   ├── ISSUE_TEMPLATE/           # Daily task, bug, and feature issue templates
+│   ├── workflows/                # GitHub Actions CI pipeline
+│   └── PULL_REQUEST_TEMPLATE.md  # Standardized PR checklist
+├── docker-compose.yml            # Container orchestration for full stack
+├── .env.example                  # Environment variable template (never commit .env)
+├── .gitignore
+├── CHANGELOG.md
+└── README.md
+```
+
+## 7. Setup Instructions (Local Development)
+
+### Prerequisites
+- **Node.js** >= 22 (tested on v24.13.0) & **npm**
+- **Java JDK** >= 21 (tested on JDK 24.0.2; Maven Wrapper `./mvnw` / `mvnw.cmd` included)
+- **Docker Desktop** (for running MongoDB, Redis, Kafka, and containerized services)
+
+### 1. Configure Environment Variables
+```bash
+cp .env.example .env
+```
+Update placeholder secrets in `.env` before running containers or enabling auth.
+
+### 2. Run API Gateway (`backend/api-gateway`)
+```bash
+cd backend/api-gateway
+npm install
+npm test
+npm run dev
+```
+Verify: `GET http://localhost:5000/api/health`
+
+### 3. Run Intelligence Service (`backend/intelligence-service`)
+```bash
+cd backend/intelligence-service
+./mvnw test          # Windows: .\mvnw.cmd test
+./mvnw spring-boot:run
+```
+Verify: `GET http://localhost:8081/internal/health`
+
+### 4. Run Frontend (`frontend`)
+```bash
+cd frontend
+npm install
+npm test
+npm run dev
+```
+Open: `http://localhost:3000`
+
+## 8. Docker Instructions
+
+Validate configuration:
+```bash
+cp .env.example .env
+docker compose config -q
+```
+
+Start the stack (databases, Kafka, and `intelligence-service` remain on `nexus-internal` without public host ports):
+```bash
+docker compose up --build -d
+```
+
+For local debugging where localhost access to MongoDB (`27017`), Redis (`6379`), Kafka (`9092`), or Intelligence Service (`8081`) is explicitly needed:
+```bash
+docker compose -f docker-compose.yml -f infrastructure/docker/docker-compose.dev.yml up --build -d
+```
+
+> **Note (Day 1 Environment Status):** Docker Desktop is not installed in the current development environment, so live container execution of `docker-compose.yml`, MongoDB, Redis, and Kafka is pending container runtime verification.
+
+## 9. API Documentation Overview
+
+Currently implemented Day 1 endpoints:
+- `GET /api/health` (`api-gateway`, port `5000`) — Returns gateway liveness; supports `?deep=true` to probe `intelligence-service`.
+- `GET /internal/health` (`intelligence-service`, port `8081`) — Returns intelligence service liveness; supports `?checkDb=true` to ping MongoDB.
+- `GET /actuator/health` (`intelligence-service`, port `8081`) — Spring Boot Actuator health endpoint.
+
+Full API contracts and planned domain routes are tracked in [docs/api-documentation.md](docs/api-documentation.md).
+
+## 10. Development Roadmap
+
+The project follows a structured 20-day engineering roadmap covering foundation, data collection & normalisation, Kafka streaming, MongoDB/Redis integration, JWT/RBAC security, demand-supply gap engine, time-series forecasting, recommendation engine, React geospatial/analytical dashboards, observability, and deployment. See [docs/development-roadmap.md](docs/development-roadmap.md).
+
+## 11. Contribution Guidelines
+
+1. Never commit directly to `main`. Branch from `develop` using `feature/day-XX-<topic>`.
+2. Keep pull requests focused, link them to GitHub issues (`Closes #<id>`), and run all unit/build tests before requesting review.
+3. Update `README.md`, `docs/`, and `CHANGELOG.md` alongside code changes.
+4. Never commit `.env` files, credentials, tokens, or raw datasets.

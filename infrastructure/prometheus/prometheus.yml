@@ -1,0 +1,15 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+# Scrape targets prepared for Monitoring & Observability Phase
+scrape_configs:
+  - job_name: "nexus-intelligence-service"
+    metrics_path: "/actuator/prometheus"
+    static_configs:
+      - targets: ["intelligence-service:8081"]
+
+  - job_name: "nexus-api-gateway"
+    metrics_path: "/metrics"
+    static_configs:
+      - targets: ["api-gateway:5000"]
