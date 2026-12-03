@@ -3,6 +3,6 @@ import healthRoutes from './healthRoutes.js';
 
 const router = Router();
 
-router.use('/health', healthRoutes);
+router.use('/', healthRoutes);
 
 export default router;

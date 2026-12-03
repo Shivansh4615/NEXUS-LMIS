@@ -26,8 +26,8 @@ India's skilling ecosystem trains lakhs of candidates every year across ITIs, PM
 | Module | Capability | Current Status |
 | :--- | :--- | :--- |
 | **Presentation Shell** | React + Tailwind + Recharts + Leaflet layout, sidebar, topbar, login placeholder | **Implemented (Day 1)** |
-| **API Gateway** | Express.js foundation, env config, Zod validation, structured logging, error handling, `GET /api/health` | **Implemented (Day 1)** |
-| **Intelligence Service** | Node.js + Express + MongoDB driver layer skeleton + `GET /internal/health` | **Implemented (Day 1)** |
+| **API Gateway** | Express.js foundation, env config, Zod validation, structured logging, error handling, `/api/health` (liveness) & `/api/ready` (readiness) | **Implemented (Day 1)** |
+| **Intelligence Service** | Node.js + Express + MongoDB driver layer skeleton, `/internal/health` (liveness) & `/internal/ready` (503 readiness) | **Implemented (Day 1)** |
 | **Infrastructure** | Docker Compose (MongoDB, Redis, Kafka KRaft, services), Redis config, CI workflow | **Configured (Day 1 — Docker runtime not yet verified locally)** |
 | **Ingestion & Streaming** | Kafka producers/consumers, deduplication, retry & DLT handling | Planned |
 | **Auth & RBAC** | JWT authentication, role-based access control | Planned |
@@ -38,7 +38,7 @@ India's skilling ecosystem trains lakhs of candidates every year across ITIs, PM
 
 - **Frontend:** React 18, JavaScript, Vite, Tailwind CSS, React Router, Axios, Recharts, Leaflet (`react-leaflet`)
 - **Application & API Gateway:** Node.js, Express.js, Zod, Helmet, CORS
-- **Intelligence Engine:** Node.js, Express.js, Zod, MongoDB Driver, Worker Threads (for CPU-bound forecasting)
+- **Intelligence Engine:** Node.js, Express.js, Zod, MongoDB Driver, `node:worker_threads` (planned pool for CPU-bound forecasting & batch gap calculations — see [docs/architecture.md](docs/architecture.md#5-cpu-bound-compute--worker-threads-strategy-planned-for-intelligence-phase))
 - **Event Streaming:** Apache Kafka 3.8.1 (KRaft mode)
 - **Storage & Caching:** MongoDB 7.0, Redis 7.4
 - **Infrastructure & Observability:** Docker, Docker Compose, Prometheus, Grafana, GitHub Actions
@@ -159,8 +159,10 @@ docker compose -f docker-compose.yml -f infrastructure/docker/docker-compose.dev
 ## 9. API Documentation Overview
 
 Currently implemented Day 1 endpoints:
-- `GET /api/health` (`api-gateway`, port `5000`) — Returns gateway liveness; supports `?deep=true` to probe `intelligence-service`.
-- `GET /internal/health` (`intelligence-service`, port `8081`) — Returns intelligence service liveness; supports `?checkDb=true` to ping MongoDB.
+- `GET /api/health` (`api-gateway`, port `5000`) — Liveness check (`200 OK` while process runs; supports `?deep=true` to check `intelligence-service` liveness).
+- `GET /api/ready` (`api-gateway`, port `5000`) — Readiness check (`200 OK` when downstream `intelligence-service` + MongoDB are ready; `503` otherwise).
+- `GET /internal/health` (`intelligence-service`, port `8081`) — Liveness check (`200 OK` while process runs).
+- `GET /internal/ready` (`intelligence-service`, port `8081`) — Readiness check (`200 OK` when MongoDB ping succeeds; `503` when MongoDB is unreachable).
 
 Full API contracts and planned domain routes are tracked in [docs/api-documentation.md](docs/api-documentation.md).
 
