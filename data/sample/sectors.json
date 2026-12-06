@@ -1,0 +1,42 @@
+[
+  {
+    "sectorId": "SEC-MFG",
+    "name": "Manufacturing",
+    "description": "Discrete and process manufacturing, machining, fabrication, and industrial production.",
+    "parentSectorId": null,
+    "source": "NEXUS LMIS Pilot Taxonomy (synthetic_demo)",
+    "verificationStatus": "unverified"
+  },
+  {
+    "sectorId": "SEC-HLT",
+    "name": "Healthcare",
+    "description": "Allied healthcare, clinical support, diagnostics, and pharmacy operations.",
+    "parentSectorId": null,
+    "source": "NEXUS LMIS Pilot Taxonomy (synthetic_demo)",
+    "verificationStatus": "unverified"
+  },
+  {
+    "sectorId": "SEC-IT",
+    "name": "IT/ITES",
+    "description": "Software engineering, data analytics, cloud support, and IT-enabled services.",
+    "parentSectorId": null,
+    "source": "NEXUS LMIS Pilot Taxonomy (synthetic_demo)",
+    "verificationStatus": "unverified"
+  },
+  {
+    "sectorId": "SEC-CON",
+    "name": "Construction",
+    "description": "Civil infrastructure, electrical installation, plumbing, and green energy retrofits.",
+    "parentSectorId": null,
+    "source": "NEXUS LMIS Pilot Taxonomy (synthetic_demo)",
+    "verificationStatus": "unverified"
+  },
+  {
+    "sectorId": "SEC-LOG",
+    "name": "Logistics",
+    "description": "Warehousing, inventory control, supply chain coordination, and freight handling.",
+    "parentSectorId": null,
+    "source": "NEXUS LMIS Pilot Taxonomy (synthetic_demo)",
+    "verificationStatus": "unverified"
+  }
+]

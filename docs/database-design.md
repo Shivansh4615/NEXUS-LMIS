@@ -4,35 +4,46 @@
 
 NEXUS LMIS uses **MongoDB 7.0** as its primary operational and analytical document store, paired with **Redis 7.4** for low-latency caching and distributed API rate limiting.
 
-## 2. Implemented Schema (Day 1)
+## 2. Canonical Domain Collections & Indexes (Day 2 Implemented in `backend/ingestion-service`)
 
-### `system_metadata` (Node.js MongoDB Driver + Zod — Implemented in `backend/intelligence-service`)
-Tracks dataset ingestion timestamps, model version metadata, and system execution markers.
+All 10 collections are defined in [collections.js](file:///d:/NEXUS%20LMIS/backend/ingestion-service/src/constants/collections.js) and initialized idempotently via [mongoSetupService.js](file:///d:/NEXUS%20LMIS/backend/ingestion-service/src/services/mongoSetupService.js), validated against modular Zod schemas in `data/schemas/`.
 
-| Field | Type | Notes |
-| :--- | :--- | :--- |
-| `_id` | `ObjectId / String` | Primary key |
-| `key` | `String` | Unique metadata identifier |
-| `value` | `String` | Metadata payload/version |
-| `updatedAt` | `Instant` | Last update UTC timestamp |
+> **Strict Domain Separation Rules:**
+> - **Job Vacancies (`job_postings`) ≠ Employed Workers**
+> - **Training Seats (`training_capacity`) ≠ Certified Candidates**
+> - **Certified Candidates ≠ Available Job Seekers** (`skilled_candidates` stores distinct numeric counters for `certifiedCandidatesCount`, `trainingGraduatesCount`, `availableJobSeekersCount`, `activelySeekingCount`, and `employedWorkersCount`).
 
-## 3. Planned MongoDB Collections (Upcoming Phases)
+### Collection Specifications
 
-The following collections are part of the target domain model and will be implemented with indexes during the Data Modelling & Ingestion phases:
+| Collection | Primary Identifier | Key Fields & Relationships | Indexes (`unique` / compound / `sparse`) |
+| :--- | :--- | :--- | :--- |
+| **`districts`** | `districtId` | `country`, `countryCode`, `state`, `stateId`, `parentStateCode`, `lgdCode` (nullable), `lgdVerified`, `verificationStatus` | `uniq_district_id` (`{ districtId: 1 }` unique), `idx_state_district` (`{ stateId: 1, district: 1 }`), `idx_lgd_code_sparse` (`{ lgdCode: 1 }` sparse) |
+| **`sectors`** | `sectorId` | `name`, `description`, `parentSectorId` (nullable), `source`, `verificationStatus` | `uniq_sector_id` (`{ sectorId: 1 }` unique), `uniq_sector_name` (`{ name: 1 }` unique) |
+| **`trades`** | `tradeId` | `tradeName`, `sectorId` (ref `sectors`), `relatedSkills[]`, `ncoCode` (nullable), `ncoVerified`, `nsqfLevel` (nullable), `nsqfVerified`, `source`, `verificationStatus` | `uniq_trade_id` (`{ tradeId: 1 }` unique), `idx_sector_trade_name` (`{ sectorId: 1, tradeName: 1 }`), `idx_nco_code_sparse` (`{ ncoCode: 1 }` sparse) |
+| **`job_postings`** | `jobRecordId` | `employerId`, `jobTitle`, `sectorId`, `tradeId`, `districtId`, `state`, `vacancyCount`, `employmentType`, `postingDate`, `dedupKey`, `provenance`, `isSynthetic`, `sourceType` | `uniq_job_record_id` (`{ jobRecordId: 1 }` unique), `uniq_job_dedup_key` (`{ dedupKey: 1 }` unique), `idx_job_district_trade_date` (`{ districtId: 1, tradeId: 1, postingDate: -1 }`), `idx_job_sector_state_date` (`{ sectorId: 1, state: 1, postingDate: -1 }`), `idx_job_provenance` (`{ isSynthetic: 1, sourceType: 1 }`) |
+| **`training_centres`** | `trainingCentreId` | `centreName`, `centreType`, `districtId`, `state`, `sectorIds[]`, `source`, `sourceType`, `isSynthetic` | `uniq_training_centre_id` (`{ trainingCentreId: 1 }` unique), `idx_centre_district_type` (`{ districtId: 1, centreType: 1 }`) |
+| **`training_capacity`** | `capacityRecordId` | `trainingCentreId`, `districtId`, `sectorId`, `tradeId`, `availableSeats`, `enrolledCandidates`, `completedCandidates`, `placementCount`, `reportingPeriod` (`YYYY-MM`), `dedupKey`, `provenance`, `isSynthetic` | `uniq_capacity_record_id` (`{ capacityRecordId: 1 }` unique), `uniq_capacity_dedup_key` (`{ dedupKey: 1 }` unique), `idx_cap_district_trade_period` (`{ districtId: 1, tradeId: 1, reportingPeriod: -1 }`), `idx_cap_centre_period` (`{ trainingCentreId: 1, reportingPeriod: -1 }`), `idx_cap_provenance` (`{ isSynthetic: 1, sourceType: 1 }`) |
+| **`skilled_candidates`** | `recordId` | `districtId`, `sectorId`, `tradeId`, `qualification`, `certificationStatus`, `availabilityStatus`, separated counters (`certifiedCandidatesCount`, `trainingGraduatesCount`, `availableJobSeekersCount`, `activelySeekingCount`, `employedWorkersCount`), `reportingPeriod`, `dedupKey`, `isSynthetic` | `uniq_candidate_record_id` (`{ recordId: 1 }` unique), `uniq_candidate_dedup_key` (`{ dedupKey: 1 }` unique), `idx_cand_district_trade_period` (`{ districtId: 1, tradeId: 1, reportingPeriod: -1 }`), `idx_cand_status` (`{ availabilityStatus: 1, certificationStatus: 1 }`), `idx_cand_provenance` (`{ isSynthetic: 1, sourceType: 1 }`) |
+| **`historical_demand`** | `snapshotId` | `reportingPeriod` (`YYYY-MM`), `state`, `districtId`, `sectorId`, `tradeId`, `jobVacanciesCount`, `trainingSeatsCount`, `enrolledCandidatesCount`, `certifiedCandidatesCount`, `availableJobSeekersCount`, `employedWorkersCount`, `dedupKey`, `isSynthetic` | `uniq_snapshot_id` (`{ snapshotId: 1 }` unique), `uniq_hist_dedup_key` (`{ dedupKey: 1 }` unique), `idx_hist_district_trade_period` (`{ districtId: 1, tradeId: 1, reportingPeriod: 1 }`), `idx_hist_sector_period` (`{ sectorId: 1, reportingPeriod: 1 }`), `idx_hist_state_period` (`{ state: 1, reportingPeriod: 1 }`) |
+| **`data_sources`** | `sourceId` | `sourceName`, `officialUrl`, `sourceType`, `licence`, `retrievalTimestamp`, `reportingPeriod`, `geographicCoverage`, `dataFormat`, `verificationStatus`, `isSynthetic` | `uniq_source_id` (`{ sourceId: 1 }` unique), `idx_source_type_verification` (`{ sourceType: 1, verificationStatus: 1 }`) |
+| **`ingestion_jobs`** | `ingestionId` | `source`, `fileName`, `datasetType`, `startedTimestamp`, `completedTimestamp`, `recordsProcessed`, `recordsAccepted`, `recordsRejected`, `duplicatesSkipped`, `errorSummary[]`, `processingStatus` | `uniq_ingestion_id` (`{ ingestionId: 1 }` unique), `idx_ingestion_type_started` (`{ datasetType: 1, startedTimestamp: -1 }`), `idx_ingestion_status` (`{ processingStatus: 1 }`) |
+
+### Time-Series Query Considerations
+- `historical_demand` uses `{ districtId: 1, tradeId: 1, reportingPeriod: 1 }` ascending on `reportingPeriod` (`YYYY-MM`) so future Worker Thread forecasting pipelines can stream chronologically ordered 12–24 month series without in-memory sorting.
+- All transactional ingestion collections enforce a unique SHA-256 `dedupKey` index paired with `$setOnInsert` bulk upserts for database-level idempotency.
+
+## 3. Existing Intelligence Service Metadata Collection (Day 1)
+
+### `system_metadata` (Implemented in `backend/intelligence-service`)
+Tracks dataset ingestion timestamps, model version metadata, and system execution markers (`key`, `value`, `updatedAt`).
+
+## 4. Planned Collections (Upcoming Phases)
 
 - `users`: Planner accounts, hashed credentials, roles (`MSDE_ADMIN`, `NCVET_ANALYST`, `STATE_PLANNER`, `DISTRICT_PLANNER`), state/district scope.
-- `districts`: Census/LGD district codes, state mapping, GeoJSON centroids/boundaries, industrial profile tags.
-- `sectors`: Sector Skill Council (SSC) identifiers and industry classifications.
-- `trades`: NCVET NSQF-aligned trade codes, duration, qualification level, sector reference.
-- `job_postings`: Normalised demand events (trade, district, sector, vacancies, source, posted date, deduplication hash).
-- `training_capacity`: ITI/centre sanctioned seats, enrolled count, certified candidates per district-trade-year.
-- `skilled_candidates`: Certified/placed candidate aggregates by district, trade, and quarter.
-- `historical_demand`: Aggregated time-series demand-supply snapshots for forecasting input.
 - `forecasts`: Generated future demand projections, confidence intervals, model metadata.
 - `recommendations`: Ranked seat expansion/reduction recommendations with severity scores and rationale.
-- `data_source_metadata`: Ingestion run logs, source checksums, dead-letter counts.
 
-## 4. Redis Keyspace Plan (Upcoming Phases)
+## 5. Redis Keyspace Plan (Upcoming Caching Phase)
 
 Configured with `maxmemory 256mb` and `allkeys-lru` eviction in `infrastructure/redis/redis.conf`:
 - `lmis:dash:{scope}:{hash}` — Cached national/state/district dashboard summaries (configurable TTL).

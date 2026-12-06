@@ -1,0 +1,15 @@
+[
+  {
+    "sourceId": "SRC-SYNTH-PILOT-01",
+    "sourceName": "NEXUS LMIS Synthetic Pilot Generator (Punjab, Haryana, Delhi)",
+    "officialUrl": null,
+    "sourceType": "synthetic_demo",
+    "licence": "Internal Project Demonstration Fixture (Synthetic)",
+    "retrievalTimestamp": "2026-12-06T17:45:00Z",
+    "reportingPeriod": "2025-01 to 2026-06",
+    "geographicCoverage": "Punjab, Haryana, Delhi (12 Pilot Districts)",
+    "dataFormat": "csv",
+    "verificationStatus": "unverified",
+    "isSynthetic": true
+  }
+]
