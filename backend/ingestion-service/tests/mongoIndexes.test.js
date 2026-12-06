@@ -93,4 +93,35 @@ describe('MongoDB Collections, Indexes & Idempotent Persistence', () => {
     await repo.saveIngestionJob({ ingestionId: 'ING-1' });
     assert.equal(insertedJobs[0].name, COLLECTIONS.INGESTION_JOBS);
   });
+
+  it('MongoIngestionRepository handles concurrent E11000 bulkWrite duplicate races gracefully', async () => {
+    const duplicateRaceError = Object.assign(new Error('E11000 duplicate key error'), {
+      name: 'MongoBulkWriteError',
+      code: 11000,
+      writeErrors: [{ code: 11000, index: 1 }],
+      result: {
+        upsertedCount: 1,
+        getUpsertedIds: () => [{ index: 0, _id: 'mock-id-0' }]
+      }
+    });
+
+    const mockDb = {
+      collection: () => ({
+        bulkWrite: async () => {
+          throw duplicateRaceError;
+        }
+      })
+    };
+
+    const repo = new MongoIngestionRepository(mockDb);
+    const res = await repo.insertIdempotentRecords(COLLECTIONS.JOB_POSTINGS, [
+      { jobRecordId: 'JOB-1', dedupKey: 'k1' },
+      { jobRecordId: 'JOB-2', dedupKey: 'k2' }
+    ]);
+
+    assert.equal(res.insertedCount, 1);
+    assert.equal(res.duplicatesSkipped, 1);
+    assert.equal(res.insertedRecords.length, 1);
+    assert.equal(res.insertedRecords[0].jobRecordId, 'JOB-1');
+  });
 });

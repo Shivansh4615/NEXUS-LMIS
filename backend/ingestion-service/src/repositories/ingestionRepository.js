@@ -26,6 +26,7 @@ export class InMemoryIngestionRepository {
 
     let insertedCount = 0;
     let duplicatesSkipped = 0;
+    const insertedRecords = [];
 
     for (const record of records) {
       if (existingKeys.has(record.dedupKey)) {
@@ -33,11 +34,12 @@ export class InMemoryIngestionRepository {
       } else {
         existingKeys.add(record.dedupKey);
         store.push(record);
+        insertedRecords.push(record);
         insertedCount += 1;
       }
     }
 
-    return { insertedCount, duplicatesSkipped };
+    return { insertedCount, duplicatesSkipped, insertedRecords };
   }
 
   async upsertTaxonomyRecords(collectionName, idField, records) {
@@ -88,7 +90,7 @@ export class MongoIngestionRepository {
 
   async insertIdempotentRecords(collectionName, records) {
     if (records.length === 0) {
-      return { insertedCount: 0, duplicatesSkipped: 0 };
+      return { insertedCount: 0, duplicatesSkipped: 0, insertedRecords: [] };
     }
 
     const operations = records.map((record) => ({
@@ -99,11 +101,42 @@ export class MongoIngestionRepository {
       }
     }));
 
-    const result = await this.db.collection(collectionName).bulkWrite(operations, { ordered: false });
-    const insertedCount = result.upsertedCount || 0;
-    const duplicatesSkipped = records.length - insertedCount;
+    try {
+      const result = await this.db.collection(collectionName).bulkWrite(operations, { ordered: false });
+      const insertedCount = result.upsertedCount || 0;
+      const duplicatesSkipped = records.length - insertedCount;
+      const upsertedIndices = new Set(Object.keys(result.upsertedIds || {}).map(Number));
+      const insertedRecords =
+        upsertedIndices.size > 0
+          ? records.filter((_, idx) => upsertedIndices.has(idx))
+          : insertedCount === records.length
+          ? records
+          : [];
 
-    return { insertedCount, duplicatesSkipped };
+      return { insertedCount, duplicatesSkipped, insertedRecords };
+    } catch (error) {
+      // Handle concurrent unique index race (E11000) cleanly without failing idempotency
+      const writeErrors = error?.writeErrors || [];
+      const isOnlyDuplicateKeyErrors =
+        (error?.code === 11000 || writeErrors.length > 0) &&
+        writeErrors.every((we) => we.code === 11000);
+
+      if (!isOnlyDuplicateKeyErrors) {
+        throw error;
+      }
+
+      const result = error.result;
+      const insertedCount = result?.upsertedCount || 0;
+      const duplicatesSkipped = records.length - insertedCount;
+      const upsertedIds = result?.getUpsertedIds ? result.getUpsertedIds() : [];
+      const upsertedIndices = new Set(upsertedIds.map((entry) => entry.index));
+      const insertedRecords =
+        upsertedIndices.size > 0
+          ? records.filter((_, idx) => upsertedIndices.has(idx))
+          : [];
+
+      return { insertedCount, duplicatesSkipped, insertedRecords };
+    }
   }
 
   async upsertTaxonomyRecords(collectionName, idField, records) {

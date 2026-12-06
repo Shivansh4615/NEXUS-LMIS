@@ -155,7 +155,7 @@ export async function ingestCsvContent({
     const skippedBeforeInsert = candidateRecords.length - freshRecords.length;
 
     const writeResult = await repository.insertIdempotentRecords(config.collection, freshRecords);
-    insertedRecords = freshRecords;
+    insertedRecords = writeResult.insertedRecords ?? freshRecords.slice(0, writeResult.insertedCount);
     duplicatesSkipped = skippedBeforeInsert + writeResult.duplicatesSkipped;
   }
 
