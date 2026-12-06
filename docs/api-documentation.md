@@ -98,7 +98,11 @@ Probes mandatory downstream `intelligence-service` readiness (`GET /internal/rea
 
 ---
 
-## 3. Planned Endpoints (Upcoming Phases)
+## 3. Data Ingestion CLI & Library Contracts (Day 2 Implemented)
+
+`backend/ingestion-service` exposes modular programmatic entry points (`ingestCsvContent`, `ingestCsvFile`, `ensureMongoCollectionsAndIndexes`) and CLI scripts (`npm run generate:sample`, `npm run ingest:sample`, `npm run db:init`) backed by `data/schemas/`. HTTP ingestion routes on `api-gateway` remain planned for upcoming phases.
+
+## 4. Planned Endpoints (Upcoming Phases)
 
 - `POST /api/auth/login`, `POST /api/auth/refresh`, `GET /api/auth/me` — JWT authentication & RBAC
 - `POST /api/ingestion/jobs`, `POST /api/ingestion/training` — Event-driven ingestion triggers

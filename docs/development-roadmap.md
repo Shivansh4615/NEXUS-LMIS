@@ -4,7 +4,7 @@ This roadmap breaks the 20-day engineering lifecycle into clear milestones, depe
 
 ## Phase 1: Foundation & Data Engineering (Days 1–5)
 - **Day 1 (Completed):** Monorepo setup, branching strategy, React shell, Express API Gateway foundation, Node.js Intelligence Service foundation, Docker Compose & infrastructure configuration, initial documentation, CI pipeline.
-- **Day 2:** Labour-market data collection strategy, synthetic/public dataset sourcing (job demand, ITI capacity, certified supply, India district/trade taxonomy) under `data/sample/`.
+- **Day 2 (Completed):** Researched 10 Indian labour-market sources (`docs/data-sources.md`), created modular Zod canonical schemas (`data/schemas/`), generated Punjab/Haryana/Delhi 18-month pilot synthetic datasets (`data/sample/`), implemented CSV ingestion/quality/provenance/idempotency foundation (`backend/ingestion-service`), and designed/initialized 10 MongoDB collections & indexes.
 - **Day 3:** Data cleaning, NSQF trade & LGD district normalisation scripts, validation rules.
 - **Day 4:** MongoDB domain schemas, Zod/MongoDB models, compound indexes, seed pipelines.
 - **Day 5:** Apache Kafka producers & consumers (`ingestion-service`), raw/clean topics, idempotent deduplication, retry & dead-letter topic (DLT) handling.

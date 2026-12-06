@@ -28,8 +28,9 @@ India's skilling ecosystem trains lakhs of candidates every year across ITIs, PM
 | **Presentation Shell** | React + Tailwind + Recharts + Leaflet layout, sidebar, topbar, login placeholder | **Implemented (Day 1)** |
 | **API Gateway** | Express.js foundation, env config, Zod validation, structured logging, error handling, `/api/health` (liveness) & `/api/ready` (readiness) | **Implemented (Day 1)** |
 | **Intelligence Service** | Node.js + Express + MongoDB driver layer skeleton, `/internal/health` (liveness) & `/internal/ready` (503 readiness) | **Implemented (Day 1)** |
-| **Infrastructure** | Docker Compose (MongoDB, Redis, Kafka KRaft, services), Redis config, CI workflow | **Configured (Day 1 — Docker runtime not yet verified locally)** |
-| **Ingestion & Streaming** | Kafka producers/consumers, deduplication, retry & DLT handling | Planned |
+| **Infrastructure** | Docker Compose (MongoDB, Redis, Kafka KRaft, services), Redis config, CI workflow | **Configured & Verified (Docker Desktop 6/6 containers healthy)** |
+| **Data Foundation & Ingestion** | Official source research (`docs/data-sources.md`), canonical Zod schemas (`data/schemas/`), Punjab/Haryana/Delhi pilot datasets, CSV validation, provenance, SHA-256 idempotency, 10 MongoDB collections/indexes | **Implemented (Day 2)** |
+| **Kafka Streaming** | Kafka producers/consumers, retry & DLT topic pipeline | Planned |
 | **Auth & RBAC** | JWT authentication, role-based access control | Planned |
 | **Forecasting & Gap Engine** | Time-series demand forecasting, gap index, trade/district ranking, seat recommendations | Planned |
 | **Observability** | Prometheus metrics scraping & Grafana dashboards | Planned (config placeholders added) |
@@ -54,7 +55,7 @@ flowchart TB
     GW -->|Cache & Rate Limit| REDIS[("Redis 7.4\n(:6379)")]
     GW -->|Ingestion Events| KAFKA["Apache Kafka 3.8 KRaft\n(:9092 | Raw / Clean / DLT Topics)"]
 
-    KAFKA --> ING["Ingestion Service\n(Producers / Consumers — Planned)"]
+    KAFKA --> ING["Ingestion Service\n(CSV + Zod + Mongo Idempotency | Kafka Planned)"]
     ING --> MONGO[("MongoDB 7.0\n(:27017)")]
     INTEL --> MONGO
     GW --> MONGO
@@ -73,12 +74,14 @@ NEXUS-LMIS/
 ├── frontend/                     # React + Vite + Tailwind + Recharts + Leaflet shell
 ├── backend/
 │   ├── api-gateway/              # Node.js + Express API gateway
-│   ├── ingestion-service/        # Kafka ingestion service (placeholder for Ingestion Phase)
+│   ├── ingestion-service/        # CSV ingestion, Zod validation, quality, idempotency & Mongo indexes
 │   └── intelligence-service/     # Node.js intelligence & forecasting engine
 ├── data/
 │   ├── raw/                      # Git-ignored raw ingested feeds
 │   ├── processed/                # Git-ignored cleaned datasets
-│   └── sample/                   # Small synthetic/sample fixtures
+│   ├── sample/                   # Pilot synthetic datasets (Punjab, Haryana, Delhi) & taxonomy
+│   ├── schemas/                  # Modular canonical Zod validation schemas
+│   └── reports/                  # Data quality & ingestion reports
 ├── infrastructure/
 │   ├── docker/                   # Optional local dev compose override
 │   ├── kafka/                    # Kafka topic plan & KRaft notes
@@ -127,7 +130,15 @@ npm run dev
 ```
 Verify: `GET http://localhost:8081/internal/health`
 
-### 4. Run Frontend (`frontend`)
+### 4. Run Ingestion & Schema Validation (`backend/ingestion-service`)
+```bash
+cd backend/ingestion-service
+npm install
+npm test
+npm run ingest:sample
+```
+
+### 5. Run Frontend (`frontend`)
 ```bash
 cd frontend
 npm install
@@ -154,7 +165,7 @@ For local debugging where localhost access to MongoDB (`27017`), Redis (`6379`),
 docker compose -f docker-compose.yml -f infrastructure/docker/docker-compose.dev.yml up --build -d
 ```
 
-> **Note (Day 1 Environment Status):** Docker Desktop is not installed in the current development environment, so live container execution of `docker-compose.yml`, MongoDB, Redis, and Kafka is pending container runtime verification.
+> **Note (Environment Status):** Verified locally on Docker Desktop with all 6 containers (`nexus-mongodb`, `nexus-redis`, `nexus-kafka`, `nexus-intelligence-service`, `nexus-api-gateway`, `nexus-frontend`) healthy.
 
 ## 9. API Documentation Overview
 

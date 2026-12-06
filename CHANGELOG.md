@@ -2,6 +2,17 @@
 
 All notable changes to **NEXUS LMIS** are documented in this file.
 
+## [0.2.0] - Day 2: Data Source Research, Canonical Schemas & Ingestion Foundation
+
+### Added
+- Official Indian labour-market & skilling data source assessment in `docs/data-sources.md` (10 sources evaluated, API/download feasibility, GODL/MoU constraints, MVP recommendations).
+- Modular canonical Zod schemas under `data/schemas/` (`geographySchema`, `sectorSchema`, `tradeSchema`, `jobDemandSchema`, `trainingCapacitySchema`, `skilledCandidateSupplySchema`, `historicalDemandSchema`, `dataSourceMetadataSchema`, `ingestionJobSchema`).
+- Pilot synthetic datasets for **Punjab**, **Haryana**, and **Delhi** (`12` districts, `5` sectors, `15` trades, `18` months `2025-01`..`2026-06`, `3,240` records per CSV) under `data/sample/`, strictly tagged with `isSynthetic: true` and `sourceType: "synthetic_demo"`, with unverified `lgdCode`/`ncoCode`/`nsqfLevel` kept `null`.
+- Data directories `data/schemas/` and `data/reports/.gitkeep`.
+- Node.js ingestion foundation in `backend/ingestion-service/`: CSV header & RFC-4180 parsing, Zod & referential taxonomy quality validation, provenance preservation, deterministic SHA-256 deduplication & `$setOnInsert` idempotency, and idempotent creation of 10 MongoDB collections & indexes.
+- 16 automated tests covering CSV headers, missing/invalid/negative values, dates, duplicates, invalid districts, unverified trades, synthetic flags, idempotency, provenance, and MongoDB index/upsert operations.
+- GitHub Actions CI job for `ingestion-service` and `ADR-007` / `ADR-008` in `docs/decision-log.md`.
+
 ## [0.1.1] - Day 1 Stack Alignment: Node.js Intelligence Service
 
 ### Changed

@@ -1,0 +1,2 @@
+# Data Quality & Ingestion Reports Directory
+Validation reports and ingestion run summaries generated during pipeline runs. Large generated reports should not be committed unless small demo fixtures.
