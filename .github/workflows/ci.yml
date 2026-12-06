@@ -56,6 +56,22 @@ jobs:
       - run: npm ci
       - run: npm test
 
+  ingestion-service:
+    name: Ingestion Service (Node.js + Zod)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend/ingestion-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: backend/ingestion-service/package-lock.json
+      - run: npm ci
+      - run: npm test
+
   docker-compose-validate:
     name: Validate Docker Compose
     runs-on: ubuntu-latest
