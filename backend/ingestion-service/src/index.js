@@ -10,3 +10,8 @@ export { parseCsvWithHeaders, CsvHeaderError } from './utils/csvParser.js';
 export { buildDedupKey } from './utils/dedup.js';
 export { loadTaxonomyIndex } from './validators/taxonomyIndex.js';
 export { validateRecordQuality } from './validators/qualityChecker.js';
+export * from './normalization/index.js';
+export {
+  createDefaultReferenceData,
+  detectReferenceConflicts
+} from './reference/referenceRegistry.js';

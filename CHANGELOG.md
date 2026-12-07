@@ -2,6 +2,16 @@
 
 All notable changes to **NEXUS LMIS** are documented in this file.
 
+## [0.3.0] - Day 3: Data Cleaning, Normalisation, Taxonomy Mapping & Quality Assurance
+
+### Added
+- Modular normalisation layer in `backend/ingestion-service/src/normalization/` (`textUtils`, `stateNormalizer`, `districtNormalizer`, `sectorNormalizer`, `tradeNormalizer`, `salaryNormalizer`, `experienceNormalizer`, `dateNormalizer`, `normalizationPipeline`, `normalizationReport`).
+- Official LGD/NCO/NSQF reference-data registry and conflict/outdated mapping detector in `backend/ingestion-service/src/reference/referenceRegistry.js`, backed by Zod schemas in `data/schemas/referenceDataSchema.js` and `data/schemas/normalizationJobSchema.js`.
+- Four MongoDB reference/audit collections (`geography_reference`, `sector_reference`, `trade_reference`, `normalization_jobs`) with 11 indexes (14 total collections, 46 custom indexes).
+- Processed output script `npm run normalize:sample` generating `data/processed/*_normalized.csv` and `data/reports/normalization_quality_report.json` without modifying `data/raw/` or `data/sample/`.
+- 11 new Day 3 automated tests covering geographic, sector, trade, salary, experience, date, reference conflict, and end-to-end pipeline normalisation (28 total tests in `backend/ingestion-service`).
+- Dedicated documentation `docs/data-normalization.md`, `data/processed/README.md`, and `ADR-009` in `docs/decision-log.md`.
+
 ## [0.2.0] - Day 2: Data Source Research, Canonical Schemas & Ingestion Foundation
 
 ### Added
@@ -9,7 +19,7 @@ All notable changes to **NEXUS LMIS** are documented in this file.
 - Modular canonical Zod schemas under `data/schemas/` (`geographySchema`, `sectorSchema`, `tradeSchema`, `jobDemandSchema`, `trainingCapacitySchema`, `skilledCandidateSupplySchema`, `historicalDemandSchema`, `dataSourceMetadataSchema`, `ingestionJobSchema`).
 - Pilot synthetic datasets for **Punjab**, **Haryana**, and **Delhi** (`12` districts, `5` sectors, `15` trades, `18` months `2025-01`..`2026-06`, `3,240` records per CSV) under `data/sample/`, strictly tagged with `isSynthetic: true` and `sourceType: "synthetic_demo"`, with unverified `lgdCode`/`ncoCode`/`nsqfLevel` kept `null`.
 - Data directories `data/schemas/` and `data/reports/.gitkeep`.
-- Node.js ingestion foundation in `backend/ingestion-service/`: CSV header & RFC-4180 parsing, Zod & referential taxonomy quality validation, provenance preservation, deterministic SHA-256 deduplication & `$setOnInsert` idempotency, and idempotent creation of 10 MongoDB collections & indexes.
+- Node.js ingestion foundation in `backend/ingestion-service/`: CSV header & RFC-4180 parsing, Zod & referential taxonomy quality validation, provenance preservation, deterministic SHA-256 deduplication & `$setOnInsert` idempotency, and idempotent creation of 10 core MongoDB collections & 35 custom indexes.
 - 16 automated tests covering CSV headers, missing/invalid/negative values, dates, duplicates, invalid districts, unverified trades, synthetic flags, idempotency, provenance, and MongoDB index/upsert operations.
 - GitHub Actions CI job for `ingestion-service` and `ADR-007` / `ADR-008` in `docs/decision-log.md`.
 

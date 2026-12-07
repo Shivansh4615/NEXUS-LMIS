@@ -1,0 +1,234 @@
+{
+  "generatedAt": "2026-12-07T04:27:00.789Z",
+  "mode": "mongodb",
+  "reports": [
+    {
+      "normalizationId": "NORM-6F80D99F-F0A",
+      "datasetType": "job_demand",
+      "sourceFile": "job_demand_pilot.csv",
+      "outputFile": "job_demand_normalized.csv",
+      "startedTimestamp": "2026-12-07T04:27:00.028Z",
+      "completedTimestamp": "2026-12-07T04:27:00.142Z",
+      "totalRecords": 3240,
+      "normalizedRecords": 0,
+      "partiallyNormalizedRecords": 3240,
+      "rejectedRecords": 0,
+      "unresolvedGeographyCount": 0,
+      "unresolvedSectorCount": 0,
+      "unresolvedTradeCount": 0,
+      "ambiguousSalaryCount": 0,
+      "invalidExperienceCount": 0,
+      "duplicateRecordsCount": 0,
+      "referentialFailuresCount": 0,
+      "warningCount": 6480,
+      "errorCount": 0,
+      "referenceVersion": "2026.12.07-pilot-v1",
+      "isSynthetic": true,
+      "status": "completed_with_warnings",
+      "sampleWarnings": [
+        {
+          "rowNumber": 2,
+          "code": "UNVERIFIED_LGD_CODE",
+          "field": "lgdCode",
+          "message": "District \"PB-LDH\" LGD code remains unverified (null)"
+        },
+        {
+          "rowNumber": 2,
+          "code": "UNVERIFIED_TRADE_CODES",
+          "field": "tradeId",
+          "message": "Trade \"TRD-CNC\" has unverified NCO/NSQF metadata (null)"
+        },
+        {
+          "rowNumber": 3,
+          "code": "UNVERIFIED_LGD_CODE",
+          "field": "lgdCode",
+          "message": "District \"PB-LDH\" LGD code remains unverified (null)"
+        },
+        {
+          "rowNumber": 3,
+          "code": "UNVERIFIED_TRADE_CODES",
+          "field": "tradeId",
+          "message": "Trade \"TRD-CNC\" has unverified NCO/NSQF metadata (null)"
+        },
+        {
+          "rowNumber": 4,
+          "code": "UNVERIFIED_LGD_CODE",
+          "field": "lgdCode",
+          "message": "District \"PB-LDH\" LGD code remains unverified (null)"
+        }
+      ],
+      "sampleErrors": []
+    },
+    {
+      "normalizationId": "NORM-6B92D0FC-764",
+      "datasetType": "training_capacity",
+      "sourceFile": "training_capacity_pilot.csv",
+      "outputFile": "training_capacity_normalized.csv",
+      "startedTimestamp": "2026-12-07T04:27:00.300Z",
+      "completedTimestamp": "2026-12-07T04:27:00.386Z",
+      "totalRecords": 3240,
+      "normalizedRecords": 0,
+      "partiallyNormalizedRecords": 3240,
+      "rejectedRecords": 0,
+      "unresolvedGeographyCount": 0,
+      "unresolvedSectorCount": 0,
+      "unresolvedTradeCount": 0,
+      "ambiguousSalaryCount": 0,
+      "invalidExperienceCount": 0,
+      "duplicateRecordsCount": 0,
+      "referentialFailuresCount": 0,
+      "warningCount": 6480,
+      "errorCount": 0,
+      "referenceVersion": "2026.12.07-pilot-v1",
+      "isSynthetic": true,
+      "status": "completed_with_warnings",
+      "sampleWarnings": [
+        {
+          "rowNumber": 2,
+          "code": "UNVERIFIED_LGD_CODE",
+          "field": "lgdCode",
+          "message": "District \"PB-LDH\" LGD code remains unverified (null)"
+        },
+        {
+          "rowNumber": 2,
+          "code": "UNVERIFIED_TRADE_CODES",
+          "field": "tradeId",
+          "message": "Trade \"TRD-CNC\" has unverified NCO/NSQF metadata (null)"
+        },
+        {
+          "rowNumber": 3,
+          "code": "UNVERIFIED_LGD_CODE",
+          "field": "lgdCode",
+          "message": "District \"PB-LDH\" LGD code remains unverified (null)"
+        },
+        {
+          "rowNumber": 3,
+          "code": "UNVERIFIED_TRADE_CODES",
+          "field": "tradeId",
+          "message": "Trade \"TRD-CNC\" has unverified NCO/NSQF metadata (null)"
+        },
+        {
+          "rowNumber": 4,
+          "code": "UNVERIFIED_LGD_CODE",
+          "field": "lgdCode",
+          "message": "District \"PB-LDH\" LGD code remains unverified (null)"
+        }
+      ],
+      "sampleErrors": []
+    },
+    {
+      "normalizationId": "NORM-ECB2AF91-47F",
+      "datasetType": "candidate_supply",
+      "sourceFile": "candidate_supply_pilot.csv",
+      "outputFile": "candidate_supply_normalized.csv",
+      "startedTimestamp": "2026-12-07T04:27:00.511Z",
+      "completedTimestamp": "2026-12-07T04:27:00.568Z",
+      "totalRecords": 3240,
+      "normalizedRecords": 0,
+      "partiallyNormalizedRecords": 3240,
+      "rejectedRecords": 0,
+      "unresolvedGeographyCount": 0,
+      "unresolvedSectorCount": 0,
+      "unresolvedTradeCount": 0,
+      "ambiguousSalaryCount": 0,
+      "invalidExperienceCount": 0,
+      "duplicateRecordsCount": 0,
+      "referentialFailuresCount": 0,
+      "warningCount": 6480,
+      "errorCount": 0,
+      "referenceVersion": "2026.12.07-pilot-v1",
+      "isSynthetic": true,
+      "status": "completed_with_warnings",
+      "sampleWarnings": [
+        {
+          "rowNumber": 2,
+          "code": "UNVERIFIED_LGD_CODE",
+          "field": "lgdCode",
+          "message": "District \"PB-LDH\" LGD code remains unverified (null)"
+        },
+        {
+          "rowNumber": 2,
+          "code": "UNVERIFIED_TRADE_CODES",
+          "field": "tradeId",
+          "message": "Trade \"TRD-CNC\" has unverified NCO/NSQF metadata (null)"
+        },
+        {
+          "rowNumber": 3,
+          "code": "UNVERIFIED_LGD_CODE",
+          "field": "lgdCode",
+          "message": "District \"PB-LDH\" LGD code remains unverified (null)"
+        },
+        {
+          "rowNumber": 3,
+          "code": "UNVERIFIED_TRADE_CODES",
+          "field": "tradeId",
+          "message": "Trade \"TRD-CNC\" has unverified NCO/NSQF metadata (null)"
+        },
+        {
+          "rowNumber": 4,
+          "code": "UNVERIFIED_LGD_CODE",
+          "field": "lgdCode",
+          "message": "District \"PB-LDH\" LGD code remains unverified (null)"
+        }
+      ],
+      "sampleErrors": []
+    },
+    {
+      "normalizationId": "NORM-31C1C977-8D6",
+      "datasetType": "historical_demand",
+      "sourceFile": "historical_demand_pilot.csv",
+      "outputFile": "historical_demand_normalized.csv",
+      "startedTimestamp": "2026-12-07T04:27:00.693Z",
+      "completedTimestamp": "2026-12-07T04:27:00.745Z",
+      "totalRecords": 3240,
+      "normalizedRecords": 0,
+      "partiallyNormalizedRecords": 3240,
+      "rejectedRecords": 0,
+      "unresolvedGeographyCount": 0,
+      "unresolvedSectorCount": 0,
+      "unresolvedTradeCount": 0,
+      "ambiguousSalaryCount": 0,
+      "invalidExperienceCount": 0,
+      "duplicateRecordsCount": 0,
+      "referentialFailuresCount": 0,
+      "warningCount": 6480,
+      "errorCount": 0,
+      "referenceVersion": "2026.12.07-pilot-v1",
+      "isSynthetic": true,
+      "status": "completed_with_warnings",
+      "sampleWarnings": [
+        {
+          "rowNumber": 2,
+          "code": "UNVERIFIED_LGD_CODE",
+          "field": "lgdCode",
+          "message": "District \"PB-LDH\" LGD code remains unverified (null)"
+        },
+        {
+          "rowNumber": 2,
+          "code": "UNVERIFIED_TRADE_CODES",
+          "field": "tradeId",
+          "message": "Trade \"TRD-CNC\" has unverified NCO/NSQF metadata (null)"
+        },
+        {
+          "rowNumber": 3,
+          "code": "UNVERIFIED_LGD_CODE",
+          "field": "lgdCode",
+          "message": "District \"PB-LDH\" LGD code remains unverified (null)"
+        },
+        {
+          "rowNumber": 3,
+          "code": "UNVERIFIED_TRADE_CODES",
+          "field": "tradeId",
+          "message": "Trade \"TRD-CNC\" has unverified NCO/NSQF metadata (null)"
+        },
+        {
+          "rowNumber": 4,
+          "code": "UNVERIFIED_LGD_CODE",
+          "field": "lgdCode",
+          "message": "District \"PB-LDH\" LGD code remains unverified (null)"
+        }
+      ],
+      "sampleErrors": []
+    }
+  ]
+}

@@ -19,7 +19,11 @@ describe('MongoDB Collections, Indexes & Idempotent Persistence', () => {
       COLLECTIONS.SKILLED_CANDIDATES,
       COLLECTIONS.HISTORICAL_DEMAND,
       COLLECTIONS.DATA_SOURCES,
-      COLLECTIONS.INGESTION_JOBS
+      COLLECTIONS.INGESTION_JOBS,
+      COLLECTIONS.GEOGRAPHY_REFERENCE,
+      COLLECTIONS.SECTOR_REFERENCE,
+      COLLECTIONS.TRADE_REFERENCE,
+      COLLECTIONS.NORMALIZATION_JOBS
     ];
 
     assert.deepEqual(Object.keys(COLLECTION_INDEXES).sort(), expectedCollections.sort());
@@ -51,8 +55,8 @@ describe('MongoDB Collections, Indexes & Idempotent Persistence', () => {
 
     const summary = await ensureMongoCollectionsAndIndexes(mockDb);
 
-    assert.equal(summary.length, 10);
-    assert.equal(createdCollections.length, 9);
+    assert.equal(summary.length, 14);
+    assert.equal(createdCollections.length, 13);
     assert.ok(!createdCollections.includes(COLLECTIONS.DISTRICTS));
     assert.ok(createdIndexes.some((idx) => idx.collection === COLLECTIONS.JOB_POSTINGS && idx.options.unique));
   });
