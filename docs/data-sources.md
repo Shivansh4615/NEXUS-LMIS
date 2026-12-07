@@ -194,3 +194,10 @@
 2. **Training Capacity & Vocational Supply Baseline — `data.gov.in` MSDE / DGT / ITI CSV & JSON Resources:** Directly ingestible under GODL without scraping or MoU delays.
 3. **Macro Labour Indicators — MoSPI PLFS (`e-Sankhyiki` & `api.mospi.gov.in`):** Provides authoritative state-level LFPR, unemployment, and sector employment trends for macro calibration.
 4. **Pilot Synthetic Demonstration Datasets (`sourceType: "synthetic_demo"`, `isSynthetic: true`):** Because NCS, SIDH, and e-Shram do **not** expose open district-trade vacancy/supply APIs without institutional MoUs, the 20-day MVP uses explicitly tagged synthetic pilot datasets for Punjab, Haryana, and Delhi to develop and verify the ingestion, validation, gap-analysis, forecasting, and geospatial dashboard pipelines cleanly without misrepresenting synthetic values as official statistics.
+
+---
+
+## 4. Reference-Data Integration Status (Day 3)
+
+- **LGD Geography, NCO Occupations & NSQF Levels:** Modular reference hooks and separate MongoDB collections (`geography_reference`, `sector_reference`, `trade_reference`) are implemented in `backend/ingestion-service/src/reference/referenceRegistry.js` with conflict and outdated-version detection.
+- **Current Verification Status:** Official bulk LGD, NCO-2015, and NSQF master tables have **not yet been imported** into `data/raw/`; therefore, all pilot district `lgdCode` and trade `ncoCode`/`nsqfLevel` fields intentionally remain `null` (`verificationStatus: "unverified"`).

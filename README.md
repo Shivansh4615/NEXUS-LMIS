@@ -29,7 +29,8 @@ India's skilling ecosystem trains lakhs of candidates every year across ITIs, PM
 | **API Gateway** | Express.js foundation, env config, Zod validation, structured logging, error handling, `/api/health` (liveness) & `/api/ready` (readiness) | **Implemented (Day 1)** |
 | **Intelligence Service** | Node.js + Express + MongoDB driver layer skeleton, `/internal/health` (liveness) & `/internal/ready` (503 readiness) | **Implemented (Day 1)** |
 | **Infrastructure** | Docker Compose (MongoDB, Redis, Kafka KRaft, services), Redis config, CI workflow | **Configured & Verified (Docker Desktop 6/6 containers healthy)** |
-| **Data Foundation & Ingestion** | Official source research (`docs/data-sources.md`), canonical Zod schemas (`data/schemas/`), Punjab/Haryana/Delhi pilot datasets, CSV validation, provenance, SHA-256 idempotency, 10 MongoDB collections/indexes | **Implemented (Day 2)** |
+| **Data Foundation & Ingestion** | Official source research (`docs/data-sources.md`), canonical Zod schemas (`data/schemas/`), pilot datasets, CSV validation, provenance, SHA-256 idempotency, 14 MongoDB collections/46 custom indexes | **Implemented (Day 2)** |
+| **Data Cleaning & Normalisation** | Modular normalisers (state, district, sector, trade, salary, experience, dates), LGD/NCO/NSQF reference hooks, quality reports & `data/processed/*_normalized.csv` (`docs/data-normalization.md`) | **Implemented (Day 3)** |
 | **Kafka Streaming** | Kafka producers/consumers, retry & DLT topic pipeline | Planned |
 | **Auth & RBAC** | JWT authentication, role-based access control | Planned |
 | **Forecasting & Gap Engine** | Time-series demand forecasting, gap index, trade/district ranking, seat recommendations | Planned |
@@ -78,7 +79,7 @@ NEXUS-LMIS/
 │   └── intelligence-service/     # Node.js intelligence & forecasting engine
 ├── data/
 │   ├── raw/                      # Git-ignored raw ingested feeds
-│   ├── processed/                # Git-ignored cleaned datasets
+│   ├── processed/                # Git-ignored normalized CSV outputs (see data/processed/README.md)
 │   ├── sample/                   # Pilot synthetic datasets (Punjab, Haryana, Delhi) & taxonomy
 │   ├── schemas/                  # Modular canonical Zod validation schemas
 │   └── reports/                  # Data quality & ingestion reports
@@ -130,12 +131,13 @@ npm run dev
 ```
 Verify: `GET http://localhost:8081/internal/health`
 
-### 4. Run Ingestion & Schema Validation (`backend/ingestion-service`)
+### 4. Run Ingestion & Normalisation (`backend/ingestion-service`)
 ```bash
 cd backend/ingestion-service
 npm install
 npm test
 npm run ingest:sample
+npm run normalize:sample
 ```
 
 ### 5. Run Frontend (`frontend`)

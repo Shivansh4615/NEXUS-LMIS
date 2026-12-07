@@ -13,7 +13,7 @@ flowchart LR
 
     subgraph Internal["Internal Network (nexus-internal)"]
         INTEL["Node.js Intelligence Service\n(Express :8081)"]
-        ING["Ingestion Service\n(CSV + Zod + Mongo Idempotency)"]
+        ING["Ingestion & Normalisation Service\n(CSV + Zod + Normalisers + Mongo)"]
         KAFKA["Apache Kafka 3.8 KRaft\n(:9092 — Streaming Planned)"]
         MONGO[("MongoDB 7.0\n(:27017)")]
         REDIS[("Redis 7.4\n(:6379)")]
@@ -35,7 +35,7 @@ flowchart LR
 | :--- | :--- | :--- | :--- |
 | **Presentation** | React 18, Tailwind CSS, Recharts, Leaflet | Dashboards, geospatial choropleth maps, forecasts, exports | **Shell Implemented** (Login placeholder, sidebar, topbar, overview shell, Recharts & Leaflet containers) |
 | **API Gateway** | Node.js, Express, Zod | Routing, JWT auth, RBAC, rate limiting, validation, health aggregation | **Foundation Implemented** (`GET /api/health` liveness, `GET /api/ready` readiness, Zod validation, structured JSON logger, centralized error handler) |
-| **Ingestion & Streaming** | Node.js, CSV-Parse, Zod, MongoDB Driver (+ Planned Kafka KRaft) | CSV ingestion, header/Zod/quality validation, provenance, SHA-256 idempotency, 10 MongoDB collections/indexes | **Day 2 Foundation Implemented** (CSV + Zod + quality + MongoDB indexes; Kafka streaming planned for Day 7) |
+| **Ingestion & Streaming** | Node.js, CSV-Parse, Zod, MongoDB Driver (+ Planned Kafka KRaft) | CSV ingestion, header/Zod/quality validation, Day 3 normalisation (geo, sector, trade, salary, experience, dates), reference-data hooks, SHA-256 idempotency, 14 MongoDB collections/indexes | **Day 3 Normalisation & Day 2 Ingestion Implemented** (Kafka streaming planned for Day 7) |
 | **Intelligence** | Node.js, Express, MongoDB Driver, Worker Threads | Demand-supply gap engine, time-series forecasting, ranking, recommendations | **Foundation Implemented** (`GET /internal/health` liveness, `GET /internal/ready` readiness, Zod validation, MongoDB repository/model layers) |
 | **Storage & Cache** | MongoDB 7.0, Redis 7.4 | Domain collections, dashboard/forecast caching, distributed rate limiting | **Configured in Docker Compose** |
 | **Observability** | Prometheus, Grafana | API latency, error rates, Kafka consumer lag, Redis monitoring | **Scaffold Config Created** |

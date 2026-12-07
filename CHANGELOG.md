@@ -2,6 +2,16 @@
 
 All notable changes to **NEXUS LMIS** are documented in this file.
 
+## [0.3.0] - Day 3: Data Cleaning, Normalisation, Taxonomy Mapping & Quality Assurance
+
+### Added
+- Modular normalisation layer in `backend/ingestion-service/src/normalization/` (`textUtils`, `stateNormalizer`, `districtNormalizer`, `sectorNormalizer`, `tradeNormalizer`, `salaryNormalizer`, `experienceNormalizer`, `dateNormalizer`, `normalizationPipeline`, `normalizationReport`).
+- Official LGD/NCO/NSQF reference-data registry and conflict/outdated mapping detector in `backend/ingestion-service/src/reference/referenceRegistry.js`, backed by Zod schemas in `data/schemas/referenceDataSchema.js` and `data/schemas/normalizationJobSchema.js`.
+- Four MongoDB reference/audit collections (`geography_reference`, `sector_reference`, `trade_reference`, `normalization_jobs`) with 11 indexes (14 total collections, 46 custom indexes).
+- Processed output script `npm run normalize:sample` generating `data/processed/*_normalized.csv` and `data/reports/normalization_quality_report.json` without modifying `data/raw/` or `data/sample/`.
+- 12 new automated tests covering geographic, sector, trade, salary, experience, date, reference conflict, and end-to-end pipeline normalisation (28 total tests in `backend/ingestion-service`).
+- Dedicated documentation `docs/data-normalization.md`, `data/processed/README.md`, and `ADR-009` in `docs/decision-log.md`.
+
 ## [0.2.0] - Day 2: Data Source Research, Canonical Schemas & Ingestion Foundation
 
 ### Added

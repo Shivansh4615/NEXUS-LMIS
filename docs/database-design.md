@@ -4,9 +4,9 @@
 
 NEXUS LMIS uses **MongoDB 7.0** as its primary operational and analytical document store, paired with **Redis 7.4** for low-latency caching and distributed API rate limiting.
 
-## 2. Canonical Domain Collections & Indexes (Day 2 Implemented in `backend/ingestion-service`)
+## 2. Canonical Domain Collections & Indexes (Day 2 & Day 3 Implemented in `backend/ingestion-service`)
 
-All 10 collections are defined in [collections.js](file:///d:/NEXUS%20LMIS/backend/ingestion-service/src/constants/collections.js) and initialized idempotently via [mongoSetupService.js](file:///d:/NEXUS%20LMIS/backend/ingestion-service/src/services/mongoSetupService.js), validated against modular Zod schemas in `data/schemas/`.
+All 14 collections (10 core ingestion/taxonomy collections from Day 2 + 4 Day 3 reference/audit collections) are defined in [collections.js](file:///d:/NEXUS%20LMIS/backend/ingestion-service/src/constants/collections.js) and initialized idempotently via [mongoSetupService.js](file:///d:/NEXUS%20LMIS/backend/ingestion-service/src/services/mongoSetupService.js), validated against modular Zod schemas in `data/schemas/`.
 
 > **Strict Domain Separation Rules:**
 > - **Job Vacancies (`job_postings`) ≠ Employed Workers**
@@ -27,6 +27,12 @@ All 10 collections are defined in [collections.js](file:///d:/NEXUS%20LMIS/backe
 | **`historical_demand`** | `snapshotId` | `reportingPeriod` (`YYYY-MM`), `state`, `districtId`, `sectorId`, `tradeId`, `jobVacanciesCount`, `trainingSeatsCount`, `enrolledCandidatesCount`, `certifiedCandidatesCount`, `availableJobSeekersCount`, `employedWorkersCount`, `dedupKey`, `isSynthetic` | `uniq_snapshot_id` (`{ snapshotId: 1 }` unique), `uniq_hist_dedup_key` (`{ dedupKey: 1 }` unique), `idx_hist_district_trade_period` (`{ districtId: 1, tradeId: 1, reportingPeriod: 1 }`), `idx_hist_sector_period` (`{ sectorId: 1, reportingPeriod: 1 }`), `idx_hist_state_period` (`{ state: 1, reportingPeriod: 1 }`) |
 | **`data_sources`** | `sourceId` | `sourceName`, `officialUrl`, `sourceType`, `licence`, `retrievalTimestamp`, `reportingPeriod`, `geographicCoverage`, `dataFormat`, `verificationStatus`, `isSynthetic` | `uniq_source_id` (`{ sourceId: 1 }` unique), `idx_source_type_verification` (`{ sourceType: 1, verificationStatus: 1 }`) |
 | **`ingestion_jobs`** | `ingestionId` | `source`, `fileName`, `datasetType`, `startedTimestamp`, `completedTimestamp`, `recordsProcessed`, `recordsAccepted`, `recordsRejected`, `duplicatesSkipped`, `errorSummary[]`, `processingStatus` | `uniq_ingestion_id` (`{ ingestionId: 1 }` unique), `idx_ingestion_type_started` (`{ datasetType: 1, startedTimestamp: -1 }`), `idx_ingestion_status` (`{ processingStatus: 1 }`) |
+| **`geography_reference`** *(Day 3)* | `districtId` | `referenceId`, `stateId`, `canonicalCountry`, `canonicalState`, `canonicalDistrict`, `aliases[]`, `lgdCode`, `lgdVerified`, `source`, `retrievalDate`, `version`, `verificationStatus` | `uniq_ref_district_id` (`{ districtId: 1 }` unique), `idx_ref_state_district` (`{ stateId: 1, canonicalDistrict: 1 }`), `idx_ref_lgd_code_sparse` (`{ lgdCode: 1 }` sparse) |
+| **`sector_reference`** *(Day 3)* | `sectorId` | `referenceId`, `canonicalName`, `aliases[]`, `parentSectorId`, `source`, `retrievalDate`, `version`, `verificationStatus` | `uniq_ref_sector_id` (`{ sectorId: 1 }` unique), `uniq_ref_sector_name` (`{ canonicalName: 1 }` unique) |
+| **`trade_reference`** *(Day 3)* | `tradeId` | `referenceId`, `sectorId`, `canonicalTradeName`, `occupationName`, `aliases[]`, `ncoCode`, `ncoVerified`, `nsqfLevel`, `nsqfVerified`, `source`, `retrievalDate`, `version`, `verificationStatus` | `uniq_ref_trade_id` (`{ tradeId: 1 }` unique), `idx_ref_sector_trade` (`{ sectorId: 1, canonicalTradeName: 1 }`), `idx_ref_nco_code_sparse` (`{ ncoCode: 1 }` sparse) |
+| **`normalization_jobs`** *(Day 3)* | `normalizationId` | `datasetType`, `sourceFile`, `outputFile`, `totalRecords`, `normalizedRecords`, `partiallyNormalizedRecords`, `rejectedRecords`, resolution/warning counts, `referenceVersion`, `isSynthetic`, `status` | `uniq_normalization_id` (`{ normalizationId: 1 }` unique), `idx_norm_type_started` (`{ datasetType: 1, startedTimestamp: -1 }`), `idx_norm_status` (`{ status: 1 }`) |
+
+> **Why 4 Day 3 Collections Were Added:** `geography_reference`, `sector_reference`, and `trade_reference` isolate official LGD/NCO/NSQF versioned reference metadata and alias tables from incoming transactional records, while `normalization_jobs` provides an auditable trail of normalisation runs and quality metrics. Total indexes: **46 custom indexes** across 14 collections (**60 total** including MongoDB's built-in `_id_` indexes).
 
 ### Time-Series Query Considerations
 - `historical_demand` uses `{ districtId: 1, tradeId: 1, reportingPeriod: 1 }` ascending on `reportingPeriod` (`YYYY-MM`) so future Worker Thread forecasting pipelines can stream chronologically ordered 12–24 month series without in-memory sorting.
