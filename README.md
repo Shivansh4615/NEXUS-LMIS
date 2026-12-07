@@ -29,8 +29,8 @@ India's skilling ecosystem trains lakhs of candidates every year across ITIs, PM
 | **API Gateway** | Express.js foundation, env config, Zod validation, structured logging, error handling, `/api/health` (liveness) & `/api/ready` (readiness) | **Implemented (Day 1)** |
 | **Intelligence Service** | Node.js + Express + MongoDB driver layer skeleton, `/internal/health` (liveness) & `/internal/ready` (503 readiness) | **Implemented (Day 1)** |
 | **Infrastructure** | Docker Compose (MongoDB, Redis, Kafka KRaft, services), Redis config, CI workflow | **Configured & Verified (Docker Desktop 6/6 containers healthy)** |
-| **Data Foundation & Ingestion** | Official source research (`docs/data-sources.md`), canonical Zod schemas (`data/schemas/`), pilot datasets, CSV validation, provenance, SHA-256 idempotency, 14 MongoDB collections/46 custom indexes | **Implemented (Day 2)** |
-| **Data Cleaning & Normalisation** | Modular normalisers (state, district, sector, trade, salary, experience, dates), LGD/NCO/NSQF reference hooks, quality reports & `data/processed/*_normalized.csv` (`docs/data-normalization.md`) | **Implemented (Day 3)** |
+| **Data Foundation & Ingestion** | Official source research (`docs/data-sources.md`), canonical Zod schemas (`data/schemas/`), Punjab/Haryana/Delhi pilot datasets, CSV validation, provenance, SHA-256 idempotency, 10 core MongoDB collections / 35 custom indexes | **Implemented (Day 2)** |
+| **Data Cleaning & Normalisation** | Modular normalisers (state, district, sector, trade, salary, experience, dates), controlled pilot alias mapping, LGD/NCO/NSQF reference hooks (unverified `null` placeholders), quality reports, `data/processed/*_normalized.csv`, +4 reference/audit collections / +11 indexes (**14 collections / 46 custom indexes total**) (`docs/data-normalization.md`) | **Implemented (Day 3)** |
 | **Kafka Streaming** | Kafka producers/consumers, retry & DLT topic pipeline | Planned |
 | **Auth & RBAC** | JWT authentication, role-based access control | Planned |
 | **Forecasting & Gap Engine** | Time-series demand forecasting, gap index, trade/district ranking, seat recommendations | Planned |
@@ -181,7 +181,7 @@ Full API contracts and planned domain routes are tracked in [docs/api-documentat
 
 ## 10. Development Roadmap
 
-The project follows a structured 20-day engineering roadmap covering foundation, data collection & normalisation, Kafka streaming, MongoDB/Redis integration, JWT/RBAC security, demand-supply gap engine, time-series forecasting, recommendation engine, React geospatial/analytical dashboards, observability, and deployment. See [docs/development-roadmap.md](docs/development-roadmap.md).
+The project follows a structured 20-day engineering roadmap (**Days 1–3 completed**: foundation, data collection & schemas, normalisation & quality assurance; **Days 4–20 upcoming**: Kafka streaming, Redis caching, JWT/RBAC, demand-supply gap & Worker Thread forecasting, recommendation engine, React geospatial/analytical dashboards, observability, and deployment). See [docs/development-roadmap.md](docs/development-roadmap.md).
 
 ## 11. Contribution Guidelines
 

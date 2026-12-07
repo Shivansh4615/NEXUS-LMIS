@@ -31,11 +31,11 @@ flowchart LR
 
 ## 2. Layer Responsibilities & Current Implementation Status
 
-| Layer | Technology | Responsibilities | Day 1 Status |
+| Layer | Technology | Responsibilities | Current Status |
 | :--- | :--- | :--- | :--- |
 | **Presentation** | React 18, Tailwind CSS, Recharts, Leaflet | Dashboards, geospatial choropleth maps, forecasts, exports | **Shell Implemented** (Login placeholder, sidebar, topbar, overview shell, Recharts & Leaflet containers) |
 | **API Gateway** | Node.js, Express, Zod | Routing, JWT auth, RBAC, rate limiting, validation, health aggregation | **Foundation Implemented** (`GET /api/health` liveness, `GET /api/ready` readiness, Zod validation, structured JSON logger, centralized error handler) |
-| **Ingestion & Streaming** | Node.js, CSV-Parse, Zod, MongoDB Driver (+ Planned Kafka KRaft) | CSV ingestion, header/Zod/quality validation, Day 3 normalisation (geo, sector, trade, salary, experience, dates), reference-data hooks, SHA-256 idempotency, 14 MongoDB collections/indexes | **Day 3 Normalisation & Day 2 Ingestion Implemented** (Kafka streaming planned for Day 7) |
+| **Ingestion & Streaming** | Node.js, CSV-Parse, Zod, MongoDB Driver (+ Planned Kafka KRaft) | CSV ingestion, header/Zod/quality validation, Day 3 normalisation (geo, sector, trade, salary, experience, dates), controlled pilot aliases & LGD/NCO/NSQF reference hooks (unverified `null` placeholders), SHA-256 idempotency, 14 MongoDB collections / 46 custom indexes (10 Day 2 + 4 Day 3) | **Day 3 Normalisation & Day 2 Ingestion Implemented** (Kafka streaming planned for Day 7) |
 | **Intelligence** | Node.js, Express, MongoDB Driver, Worker Threads | Demand-supply gap engine, time-series forecasting, ranking, recommendations | **Foundation Implemented** (`GET /internal/health` liveness, `GET /internal/ready` readiness, Zod validation, MongoDB repository/model layers) |
 | **Storage & Cache** | MongoDB 7.0, Redis 7.4 | Domain collections, dashboard/forecast caching, distributed rate limiting | **Configured in Docker Compose** |
 | **Observability** | Prometheus, Grafana | API latency, error rates, Kafka consumer lag, Redis monitoring | **Scaffold Config Created** |

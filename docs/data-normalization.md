@@ -25,7 +25,7 @@ Referential & Provenance Checks + SHA-256 Deduplication
 
 Implemented in [stateNormalizer.js](file:///d:/NEXUS%20LMIS/backend/ingestion-service/src/normalization/stateNormalizer.js) and [districtNormalizer.js](file:///d:/NEXUS%20LMIS/backend/ingestion-service/src/normalization/districtNormalizer.js):
 - **Text Sanitisation:** Collapses repeated whitespace, trims boundaries, and normalises punctuation/case via [textUtils.js](file:///d:/NEXUS%20LMIS/backend/ingestion-service/src/normalization/textUtils.js).
-- **Controlled Aliases:** Supports verified state/district aliases (e.g., `NCT of Delhi` → `Delhi`, `Gurgaon` → `Gurugram` (`HR-GGM`), `Mohali` / `Sahibzada Ajit Singh Nagar` → `SAS Nagar` (`PB-SAS`), `Jullundur` → `Jalandhar` (`PB-JAL`)).
+- **Controlled Aliases:** Supports controlled pilot state/district aliases (e.g., `NCT of Delhi` → `Delhi`, `Gurgaon` → `Gurugram` (`HR-GGM`), `Mohali` / `Sahibzada Ajit Singh Nagar` → `SAS Nagar` (`PB-SAS`), `Jullundur` → `Jalandhar` (`PB-JAL`)). Resolving a pilot alias maps text to the internal pilot taxonomy and does **not** verify official LGD identifiers.
 - **State-Scoped Resolution:** Districts are always indexed by `(stateId, districtKey)`. Identically named districts across different states (e.g., `Hamirpur` in `HP-HAM` vs. `UP-HAM`) are never merged; missing state with a multi-state district name resolves to `mappingStatus: "ambiguous"`.
 - **Invalid Pairs & Unknowns:** Mismatched pairs (e.g., `Ludhiana` in `Haryana`) resolve to `invalid_state_district_pair` and fail referential checks; unknown districts stay `unresolved` with the original value preserved.
 - **Duplicate Entity Detection:** `detectDuplicateGeographicEntities()` detects duplicate `districtId` or `(stateId, canonicalDistrict)` entries in taxonomy dictionaries.
@@ -58,6 +58,7 @@ Implemented in [experienceNormalizer.js](file:///d:/NEXUS%20LMIS/backend/ingesti
 Implemented in [referenceRegistry.js](file:///d:/NEXUS%20LMIS/backend/ingestion-service/src/reference/referenceRegistry.js) using [referenceDataSchema.js](file:///d:/NEXUS%20LMIS/data/schemas/referenceDataSchema.js):
 - Maintains separate reference tables (`geography_reference`, `sector_reference`, `trade_reference`) with `source`, `retrievalDate`, `version`, and `verificationStatus`.
 - `detectReferenceConflicts()` guards future LGD, NCO, and NSQF updates against outdated `retrievalDate` payloads, conflicting official codes, duplicate LGD assignments, trade-sector mismatches, and false `verificationStatus: "verified"` claims when official codes are `null`.
+- **Pilot Alias Resolution vs. Official Registry Verification:** Successful resolution of a synthetic pilot alias (`mappingStatus: "exact" | "alias_matched"`) only indicates deterministic matching against NEXUS LMIS's internal pilot dictionary; it is strictly distinct from independent official LGD/NCO/NSQF verification (`lgdVerified`, `ncoVerified`, `nsqfVerified` remain `false`, and official codes remain `null` until imported from authoritative government registries).
 
 ## 7. Quality-Report Structure
 
