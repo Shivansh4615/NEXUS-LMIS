@@ -66,6 +66,12 @@ export class InMemoryIngestionRepository {
     return jobRecord;
   }
 
+  async saveNormalizationJob(jobRecord) {
+    const jobs = this.collections.get(COLLECTIONS.NORMALIZATION_JOBS);
+    jobs.push(jobRecord);
+    return jobRecord;
+  }
+
   getCollection(collectionName) {
     return this.collections.get(collectionName) || [];
   }
@@ -154,6 +160,11 @@ export class MongoIngestionRepository {
 
   async saveIngestionJob(jobRecord) {
     await this.db.collection(COLLECTIONS.INGESTION_JOBS).insertOne(jobRecord);
+    return jobRecord;
+  }
+
+  async saveNormalizationJob(jobRecord) {
+    await this.db.collection(COLLECTIONS.NORMALIZATION_JOBS).insertOne(jobRecord);
     return jobRecord;
   }
 }

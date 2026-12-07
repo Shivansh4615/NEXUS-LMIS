@@ -8,7 +8,11 @@ export const COLLECTIONS = {
   SKILLED_CANDIDATES: 'skilled_candidates',
   HISTORICAL_DEMAND: 'historical_demand',
   DATA_SOURCES: 'data_sources',
-  INGESTION_JOBS: 'ingestion_jobs'
+  INGESTION_JOBS: 'ingestion_jobs',
+  GEOGRAPHY_REFERENCE: 'geography_reference',
+  SECTOR_REFERENCE: 'sector_reference',
+  TRADE_REFERENCE: 'trade_reference',
+  NORMALIZATION_JOBS: 'normalization_jobs'
 };
 
 /**
@@ -70,5 +74,24 @@ export const COLLECTION_INDEXES = {
     { key: { ingestionId: 1 }, name: 'uniq_ingestion_id', unique: true },
     { key: { datasetType: 1, startedTimestamp: -1 }, name: 'idx_ingestion_type_started' },
     { key: { processingStatus: 1 }, name: 'idx_ingestion_status' }
+  ],
+  [COLLECTIONS.GEOGRAPHY_REFERENCE]: [
+    { key: { districtId: 1 }, name: 'uniq_ref_district_id', unique: true },
+    { key: { stateId: 1, canonicalDistrict: 1 }, name: 'idx_ref_state_district' },
+    { key: { lgdCode: 1 }, name: 'idx_ref_lgd_code_sparse', sparse: true }
+  ],
+  [COLLECTIONS.SECTOR_REFERENCE]: [
+    { key: { sectorId: 1 }, name: 'uniq_ref_sector_id', unique: true },
+    { key: { canonicalName: 1 }, name: 'uniq_ref_sector_name', unique: true }
+  ],
+  [COLLECTIONS.TRADE_REFERENCE]: [
+    { key: { tradeId: 1 }, name: 'uniq_ref_trade_id', unique: true },
+    { key: { sectorId: 1, canonicalTradeName: 1 }, name: 'idx_ref_sector_trade' },
+    { key: { ncoCode: 1 }, name: 'idx_ref_nco_code_sparse', sparse: true }
+  ],
+  [COLLECTIONS.NORMALIZATION_JOBS]: [
+    { key: { normalizationId: 1 }, name: 'uniq_normalization_id', unique: true },
+    { key: { datasetType: 1, startedTimestamp: -1 }, name: 'idx_norm_type_started' },
+    { key: { status: 1 }, name: 'idx_norm_status' }
   ]
 };
