@@ -30,7 +30,8 @@ India's skilling ecosystem trains lakhs of candidates every year across ITIs, PM
 | **Intelligence Service** | Node.js + Express + MongoDB driver layer skeleton, `/internal/health` (liveness) & `/internal/ready` (503 readiness) | **Implemented (Day 1)** |
 | **Infrastructure** | Docker Compose (MongoDB, Redis, Kafka KRaft, services), Redis config, CI workflow | **Configured & Verified (Docker Desktop 6/6 containers healthy)** |
 | **Data Foundation & Ingestion** | Official source research (`docs/data-sources.md`), canonical Zod schemas (`data/schemas/`), Punjab/Haryana/Delhi pilot datasets, CSV validation, provenance, SHA-256 idempotency, 10 core MongoDB collections / 35 custom indexes | **Implemented (Day 2)** |
-| **Data Cleaning & Normalisation** | Modular normalisers (state, district, sector, trade, salary, experience, dates), controlled pilot alias mapping, LGD/NCO/NSQF reference hooks (unverified `null` placeholders), quality reports, `data/processed/*_normalized.csv`, +4 reference/audit collections / +11 indexes (**14 collections / 46 custom indexes total**) (`docs/data-normalization.md`) | **Implemented (Day 3)** |
+| **Data Cleaning & Normalisation** | Modular normalisers (state, district, sector, trade, salary, experience, dates), controlled pilot alias mapping, LGD/NCO/NSQF reference hooks (unverified `null` placeholders), quality reports, `data/processed/*_normalized.csv`, +4 reference/audit collections / +11 indexes (`docs/data-normalization.md`) | **Implemented (Day 3)** |
+| **MongoDB Hardening & Validation** | Strict `$jsonSchema` document validators across all 14 collections, `$type: 'string'` partial LGD/NCO indexes, explain-verified compound indexes (**51 custom indexes / 65 total**), pooled `MongoClient` lifecycle & reversible migrations (`docs/database-design.md`) | **Implemented (Day 4)** |
 | **Kafka Streaming** | Kafka producers/consumers, retry & DLT topic pipeline | Planned |
 | **Auth & RBAC** | JWT authentication, role-based access control | Planned |
 | **Forecasting & Gap Engine** | Time-series demand forecasting, gap index, trade/district ranking, seat recommendations | Planned |
@@ -131,13 +132,14 @@ npm run dev
 ```
 Verify: `GET http://localhost:8081/internal/health`
 
-### 4. Run Ingestion & Normalisation (`backend/ingestion-service`)
+### 4. Run Ingestion, Normalisation & DB Hardening (`backend/ingestion-service`)
 ```bash
 cd backend/ingestion-service
 npm install
 npm test
 npm run ingest:sample
 npm run normalize:sample
+npm run db:audit
 ```
 
 ### 5. Run Frontend (`frontend`)
@@ -181,7 +183,7 @@ Full API contracts and planned domain routes are tracked in [docs/api-documentat
 
 ## 10. Development Roadmap
 
-The project follows a structured 20-day engineering roadmap (**Days 1–3 completed**: foundation, data collection & schemas, normalisation & quality assurance; **Days 4–20 upcoming**: Kafka streaming, Redis caching, JWT/RBAC, demand-supply gap & Worker Thread forecasting, recommendation engine, React geospatial/analytical dashboards, observability, and deployment). See [docs/development-roadmap.md](docs/development-roadmap.md).
+The project follows a structured 20-day engineering roadmap (**Days 1–4 completed**: foundation, data collection & schemas, normalisation & quality assurance, MongoDB data layer hardening & index optimization; **Days 5–20 upcoming**: Kafka streaming, Redis caching, JWT/RBAC, demand-supply gap & Worker Thread forecasting, recommendation engine, React geospatial/analytical dashboards, observability, and deployment). See [docs/development-roadmap.md](docs/development-roadmap.md).
 
 ## 11. Contribution Guidelines
 

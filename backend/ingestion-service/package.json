@@ -3,14 +3,17 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "NEXUS LMIS Data Ingestion, Validation, Provenance & MongoDB Index Foundation",
+  "description": "NEXUS LMIS Data Ingestion, Validation, Provenance & MongoDB Hardening Layer",
   "main": "src/index.js",
   "scripts": {
     "test": "node --test tests/**/*.test.js",
     "generate:sample": "node src/scripts/generateSampleData.js",
     "ingest:sample": "node src/scripts/ingestSample.js",
     "normalize:sample": "node src/scripts/normalizeSample.js",
-    "db:init": "node src/scripts/initMongo.js"
+    "db:init": "node src/scripts/initMongo.js",
+    "db:migrate": "node src/scripts/migrateDb.js",
+    "db:migrate:rollback": "node src/scripts/migrateDb.js --rollback",
+    "db:audit": "node src/scripts/migrateDb.js --audit"
   },
   "dependencies": {
     "csv-parse": "^5.6.0",

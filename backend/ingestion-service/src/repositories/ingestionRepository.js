@@ -1,101 +1,115 @@
 import { COLLECTIONS } from '../constants/collections.js';
 
+export class DatabaseOperationError extends Error {
+  constructor(operation, collection, message, cause) {
+    super(`MongoDB ${operation} failed on ${collection}: ${message}`);
+    this.name = 'DatabaseOperationError';
+    this.code = 'DATABASE_OPERATION_ERROR';
+    this.operation = operation;
+    this.collection = collection;
+    if (cause) this.cause = cause;
+  }
+}
+
 /**
- * Isolated in-memory repository for unit tests and dry-run validation.
+ * In-memory repository implementing the same interface as MongoIngestionRepository
+ * for offline testing and fallback validation.
  */
 export class InMemoryIngestionRepository {
   constructor() {
     this.collections = new Map();
-    for (const name of Object.values(COLLECTIONS)) {
-      this.collections.set(name, []);
+  }
+
+  _getMap(collectionName) {
+    if (!this.collections.has(collectionName)) {
+      this.collections.set(collectionName, new Map());
     }
+    return this.collections.get(collectionName);
   }
 
   async findExistingDedupKeys(collectionName, dedupKeys) {
-    const docs = this.collections.get(collectionName) || [];
-    const existing = new Set(docs.map((doc) => doc.dedupKey));
-    return new Set(dedupKeys.filter((key) => existing.has(key)));
+    const store = this._getMap(collectionName);
+    const existing = new Set();
+    for (const key of dedupKeys) {
+      if (store.has(key)) {
+        existing.add(key);
+      }
+    }
+    return existing;
   }
 
   async insertIdempotentRecords(collectionName, records) {
-    if (!this.collections.has(collectionName)) {
-      this.collections.set(collectionName, []);
-    }
-    const store = this.collections.get(collectionName);
-    const existingKeys = new Set(store.map((doc) => doc.dedupKey));
-
+    const store = this._getMap(collectionName);
     let insertedCount = 0;
     let duplicatesSkipped = 0;
     const insertedRecords = [];
 
     for (const record of records) {
-      if (existingKeys.has(record.dedupKey)) {
+      if (store.has(record.dedupKey)) {
         duplicatesSkipped += 1;
-      } else {
-        existingKeys.add(record.dedupKey);
-        store.push(record);
-        insertedRecords.push(record);
-        insertedCount += 1;
+        continue;
       }
+      store.set(record.dedupKey, record);
+      insertedRecords.push(record);
+      insertedCount += 1;
     }
 
     return { insertedCount, duplicatesSkipped, insertedRecords };
   }
 
   async upsertTaxonomyRecords(collectionName, idField, records) {
-    if (!this.collections.has(collectionName)) {
-      this.collections.set(collectionName, []);
+    const store = this._getMap(collectionName);
+    for (const record of records) {
+      store.set(record[idField], record);
     }
-    const store = this.collections.get(collectionName);
-    let upsertedCount = 0;
-    for (const rec of records) {
-      const idx = store.findIndex((item) => item[idField] === rec[idField]);
-      if (idx === -1) {
-        store.push(rec);
-        upsertedCount += 1;
-      } else {
-        store[idx] = rec;
-      }
-    }
-    return { upsertedCount };
+    return { upsertedCount: records.length };
   }
 
   async saveIngestionJob(jobRecord) {
-    const jobs = this.collections.get(COLLECTIONS.INGESTION_JOBS);
-    jobs.push(jobRecord);
+    const store = this._getMap(COLLECTIONS.INGESTION_JOBS);
+    store.set(jobRecord.ingestionId, jobRecord);
     return jobRecord;
   }
 
   async saveNormalizationJob(jobRecord) {
-    const jobs = this.collections.get(COLLECTIONS.NORMALIZATION_JOBS);
-    jobs.push(jobRecord);
+    const store = this._getMap(COLLECTIONS.NORMALIZATION_JOBS);
+    store.set(jobRecord.normalizationId, jobRecord);
     return jobRecord;
   }
 
   getCollection(collectionName) {
-    return this.collections.get(collectionName) || [];
+    return Array.from(this._getMap(collectionName).values());
   }
 }
 
 /**
- * MongoDB-backed repository using $setOnInsert bulkWrite for database-level idempotency.
+ * MongoDB-backed repository using $setOnInsert bulkWrite for database-level idempotency
+ * and structured error wrapping.
  */
 export class MongoIngestionRepository {
   constructor(db) {
+    if (!db || typeof db.collection !== 'function') {
+      throw new TypeError('MongoIngestionRepository requires a valid MongoDB Db instance');
+    }
     this.db = db;
   }
 
   async findExistingDedupKeys(collectionName, dedupKeys) {
-    if (dedupKeys.length === 0) return new Set();
-    const cursor = this.db
-      .collection(collectionName)
-      .find({ dedupKey: { $in: dedupKeys } }, { projection: { dedupKey: 1, _id: 0 } });
-    const docs = await cursor.toArray();
-    return new Set(docs.map((d) => d.dedupKey));
+    if (!Array.isArray(dedupKeys) || dedupKeys.length === 0) return new Set();
+
+    try {
+      const cursor = this.db
+        .collection(collectionName)
+        .find({ dedupKey: { $in: dedupKeys } }, { projection: { dedupKey: 1, _id: 0 } });
+      const docs = await cursor.toArray();
+      return new Set(docs.map((d) => d.dedupKey));
+    } catch (error) {
+      throw new DatabaseOperationError('findExistingDedupKeys', collectionName, error.message, error);
+    }
   }
 
   async insertIdempotentRecords(collectionName, records) {
-    if (records.length === 0) {
+    if (!Array.isArray(records) || records.length === 0) {
       return { insertedCount: 0, duplicatesSkipped: 0, insertedRecords: [] };
     }
 
@@ -124,11 +138,11 @@ export class MongoIngestionRepository {
       // Handle concurrent unique index race (E11000) cleanly without failing idempotency
       const writeErrors = error?.writeErrors || [];
       const isOnlyDuplicateKeyErrors =
-        (error?.code === 11000 || writeErrors.length > 0) &&
-        writeErrors.every((we) => we.code === 11000);
+        (error?.code === 11000 && writeErrors.length === 0) ||
+        (writeErrors.length > 0 && writeErrors.every((we) => we.code === 11000));
 
       if (!isOnlyDuplicateKeyErrors) {
-        throw error;
+        throw new DatabaseOperationError('insertIdempotentRecords', collectionName, error.message, error);
       }
 
       const result = error.result;
@@ -146,7 +160,8 @@ export class MongoIngestionRepository {
   }
 
   async upsertTaxonomyRecords(collectionName, idField, records) {
-    if (records.length === 0) return { upsertedCount: 0 };
+    if (!Array.isArray(records) || records.length === 0) return { upsertedCount: 0 };
+
     const operations = records.map((record) => ({
       updateOne: {
         filter: { [idField]: record[idField] },
@@ -154,17 +169,46 @@ export class MongoIngestionRepository {
         upsert: true
       }
     }));
-    const result = await this.db.collection(collectionName).bulkWrite(operations, { ordered: false });
-    return { upsertedCount: result.upsertedCount || 0 };
+
+    try {
+      const result = await this.db.collection(collectionName).bulkWrite(operations, { ordered: false });
+      return { upsertedCount: result.upsertedCount || 0 };
+    } catch (error) {
+      throw new DatabaseOperationError('upsertTaxonomyRecords', collectionName, error.message, error);
+    }
   }
 
   async saveIngestionJob(jobRecord) {
-    await this.db.collection(COLLECTIONS.INGESTION_JOBS).insertOne(jobRecord);
-    return jobRecord;
+    try {
+      await this.db.collection(COLLECTIONS.INGESTION_JOBS).insertOne(jobRecord);
+      return jobRecord;
+    } catch (error) {
+      if (error?.code === 11000) {
+        return jobRecord;
+      }
+      throw new DatabaseOperationError(
+        'saveIngestionJob',
+        COLLECTIONS.INGESTION_JOBS,
+        error.message,
+        error
+      );
+    }
   }
 
   async saveNormalizationJob(jobRecord) {
-    await this.db.collection(COLLECTIONS.NORMALIZATION_JOBS).insertOne(jobRecord);
-    return jobRecord;
+    try {
+      await this.db.collection(COLLECTIONS.NORMALIZATION_JOBS).insertOne(jobRecord);
+      return jobRecord;
+    } catch (error) {
+      if (error?.code === 11000) {
+        return jobRecord;
+      }
+      throw new DatabaseOperationError(
+        'saveNormalizationJob',
+        COLLECTIONS.NORMALIZATION_JOBS,
+        error.message,
+        error
+      );
+    }
   }
 }
