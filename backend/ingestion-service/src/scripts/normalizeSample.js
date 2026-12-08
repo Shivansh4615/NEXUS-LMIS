@@ -2,7 +2,11 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COLLECTIONS } from '../constants/collections.js';
-import { connectMongo } from '../config/mongo.js';
+import {
+  closeMongoClient,
+  connectMongo,
+  registerMongoShutdownHooks
+} from '../config/mongo.js';
 import { normalizeCsvFile } from '../normalization/normalizationPipeline.js';
 import { createDefaultReferenceData } from '../reference/referenceRegistry.js';
 import {
@@ -23,6 +27,7 @@ async function main() {
   let repository = new InMemoryIngestionRepository();
 
   if (persistToMongo) {
+    registerMongoShutdownHooks();
     const conn = await connectMongo();
     client = conn.client;
     await ensureMongoCollectionsAndIndexes(conn.db);
@@ -68,7 +73,7 @@ async function main() {
 
     console.log(JSON.stringify({ status: 'ok', mode: persistToMongo ? 'mongodb' : 'local', reportPath, reports }, null, 2));
   } finally {
-    if (client) await client.close();
+    if (client) await closeMongoClient();
   }
 }
 
