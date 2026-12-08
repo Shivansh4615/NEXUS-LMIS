@@ -1,45 +1,67 @@
 import { MongoClient } from 'mongodb';
 import { env } from './env.js';
 
+export const DEFAULT_MONGO_OPTIONS = {
+  maxPoolSize: 10,
+  minPoolSize: 1,
+  maxIdleTimeMS: 30000,
+  connectTimeoutMS: 2000,
+  serverSelectionTimeoutMS: 2000,
+  socketTimeoutMS: 10000,
+  retryReads: true,
+  retryWrites: true
+};
+
 let client = null;
+let connectPromise = null;
 
 /**
- * Lazily returns a singleton MongoClient configured with fast failure timeouts.
+ * Lazily returns a singleton MongoClient configured with pooling and fast failure timeouts.
  */
-export function getMongoClient() {
+export function getMongoClient({ ClientClass = MongoClient, uri = env.mongodbUri, options = {} } = {}) {
   if (!client) {
-    client = new MongoClient(env.mongodbUri, {
-      connectTimeoutMS: 2000,
-      serverSelectionTimeoutMS: 2000
+    client = new ClientClass(uri, {
+      ...DEFAULT_MONGO_OPTIONS,
+      ...options
     });
   }
   return client;
 }
 
 /**
- * Pings MongoDB using a dedicated short-timeout check.
+ * Connects using the singleton MongoClient once, deduplicating concurrent connect() calls.
+ */
+export async function getConnectedMongoClient(providerOptions = {}) {
+  if (!connectPromise) {
+    const instance = getMongoClient(providerOptions);
+    connectPromise = instance.connect().catch(async (error) => {
+      await closeMongoClient();
+      throw error;
+    });
+  }
+  return connectPromise;
+}
+
+/**
+ * Pings MongoDB using the pooled singleton connection (resetting cleanly if unreachable).
  * @returns {Promise<'up' | 'degraded' | 'unreachable'>}
  */
-export async function pingMongo() {
-  const probeClient = new MongoClient(env.mongodbUri, {
-    connectTimeoutMS: 1500,
-    serverSelectionTimeoutMS: 1500
-  });
-
+export async function pingMongo({ clientProvider = getConnectedMongoClient, dbName = env.mongoDbName } = {}) {
   try {
-    await probeClient.connect();
-    const res = await probeClient.db(env.mongoDbName).command({ ping: 1 });
+    const activeClient = await clientProvider();
+    const res = await activeClient.db(dbName).command({ ping: 1 });
     return res?.ok === 1 ? 'up' : 'degraded';
   } catch {
+    await closeMongoClient();
     return 'unreachable';
-  } finally {
-    await probeClient.close().catch(() => {});
   }
 }
 
 export async function closeMongoClient() {
+  connectPromise = null;
   if (client) {
-    await client.close().catch(() => {});
+    const active = client;
     client = null;
+    await active.close().catch(() => {});
   }
 }
