@@ -2,6 +2,19 @@
 
 All notable changes to **NEXUS LMIS** are documented in this file.
 
+## [0.4.0] - Day 4: MongoDB Data Layer Hardening, Schema Validation & Index Optimization
+
+### Added
+- Strict MongoDB `$jsonSchema` validators (`validationLevel: 'strict'`, `validationAction: 'error'`) across all 14 canonical collections in `backend/ingestion-service/src/constants/collectionValidators.js`, preserving Day 2/3 provenance metadata and strict domain counter separation.
+- Idempotent/reversible database migration & live audit utilities in `backend/ingestion-service/src/services/migrationService.js` and CLI scripts `npm run db:migrate`, `npm run db:migrate:rollback`, and `npm run db:audit` (`src/scripts/migrateDb.js`).
+- Credential-redacted connection pooling (`DEFAULT_MONGO_OPTIONS`, `sanitizeMongoUri`, `MongoConnectionError`, `registerMongoShutdownHooks`) in `backend/ingestion-service/src/config/mongo.js` and `DatabaseOperationError` wrapping in `MongoIngestionRepository`.
+- Pooled singleton connection lifecycle (`getConnectedMongoClient`, reused `pingMongo`) and hardened `SystemMetadataRepository` (`findByKey`, `upsertKey`, `AppError` wrapping) in `backend/intelligence-service`.
+- 9 new automated tests across `backend/ingestion-service/tests/databaseHardening.test.js` (6 tests -> 34 total) and `backend/intelligence-service/tests/mongoLifecycle.test.js` (3 tests -> 6 total).
+- Updated `docs/database-design.md`, `docs/architecture.md`, `docs/development-roadmap.md`, `backend/ingestion-service/README.md`, `README.md`, and `ADR-010` in `docs/decision-log.md`.
+
+### Changed
+- Upgraded `COLLECTION_INDEXES` in `backend/ingestion-service/src/constants/collections.js` from 46 to **51 custom indexes (65 total with `_id_`)**: replaced `sparse: true` LGD/NCO indexes with `$type: 'string'` `partialFilterExpression` indexes, added 5 compound query indexes eliminating baseline `COLLSCAN` plans, and upgraded job status indexes to sort by `startedTimestamp: -1`.
+
 ## [0.3.0] - Day 3: Data Cleaning, Normalisation, Taxonomy Mapping & Quality Assurance
 
 ### Added
