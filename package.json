@@ -1,0 +1,30 @@
+{
+  "name": "nexus-lmis-workspace",
+  "version": "0.5.0",
+  "private": true,
+  "type": "module",
+  "description": "NEXUS LMIS developer workflow and verification scripts across all services",
+  "scripts": {
+    "dev:frontend": "npm --prefix frontend run dev",
+    "dev:gateway": "npm --prefix backend/api-gateway run dev",
+    "dev:intelligence": "npm --prefix backend/intelligence-service run dev",
+    "test": "npm run test:all",
+    "test:all": "npm run test:ingestion && npm run test:intelligence && npm run test:gateway && npm run test:frontend",
+    "test:ingestion": "npm --prefix backend/ingestion-service test",
+    "test:intelligence": "npm --prefix backend/intelligence-service test",
+    "test:gateway": "npm --prefix backend/api-gateway test",
+    "test:frontend": "npm --prefix frontend test",
+    "build": "npm --prefix frontend run build",
+    "lint": "npm --prefix backend/api-gateway run lint && npm --prefix backend/intelligence-service run lint && npm --prefix backend/ingestion-service run lint && npm --prefix frontend run lint",
+    "db:init": "npm --prefix backend/ingestion-service run db:init",
+    "db:migrate": "npm --prefix backend/ingestion-service run db:migrate",
+    "db:audit": "npm --prefix backend/ingestion-service run db:audit",
+    "compose:validate": "docker compose config -q",
+    "compose:up": "docker compose up -d --wait",
+    "compose:up:dev": "docker compose -f docker-compose.yml -f infrastructure/docker/docker-compose.dev.yml up -d --wait",
+    "compose:down": "docker compose down",
+    "compose:ps": "docker compose ps",
+    "compose:logs": "docker compose logs -f --tail=100",
+    "health:check": "node infrastructure/scripts/checkEnvironment.mjs"
+  }
+}

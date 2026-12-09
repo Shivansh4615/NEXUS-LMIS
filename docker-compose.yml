@@ -1,8 +1,15 @@
+x-default-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   mongodb:
     image: mongo:7.0.14
     container_name: nexus-mongodb
     restart: unless-stopped
+    logging: *default-logging
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-nexus_admin}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-change_me_mongo_password}
@@ -26,6 +33,7 @@ services:
     image: redis:7.4.1-alpine
     container_name: nexus-redis
     restart: unless-stopped
+    logging: *default-logging
     command:
       - sh
       - -c
@@ -48,6 +56,7 @@ services:
     image: apache/kafka:3.8.1
     container_name: nexus-kafka
     restart: unless-stopped
+    logging: *default-logging
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
@@ -83,9 +92,11 @@ services:
       dockerfile: Dockerfile
     container_name: nexus-intelligence-service
     restart: unless-stopped
+    logging: *default-logging
     environment:
       NODE_ENV: ${NODE_ENV:-production}
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      STRICT_PRODUCTION_SECRETS: ${STRICT_PRODUCTION_SECRETS:-false}
       INTELLIGENCE_SERVICE_PORT: 8081
       MONGO_DB_NAME: ${MONGO_DB_NAME:-nexus_lmis}
       MONGODB_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME:-nexus_admin}:${MONGO_INITDB_ROOT_PASSWORD:-change_me_mongo_password}@mongodb:27017/${MONGO_DB_NAME:-nexus_lmis}?authSource=admin
@@ -113,16 +124,21 @@ services:
       dockerfile: Dockerfile
     container_name: nexus-api-gateway
     restart: unless-stopped
+    logging: *default-logging
     environment:
       NODE_ENV: ${NODE_ENV:-production}
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      STRICT_PRODUCTION_SECRETS: ${STRICT_PRODUCTION_SECRETS:-false}
       API_GATEWAY_PORT: 5000
       API_GATEWAY_CORS_ORIGIN: ${API_GATEWAY_CORS_ORIGIN:-http://localhost:3000}
       INTELLIGENCE_SERVICE_URL: http://intelligence-service:8081
+      INTELLIGENCE_REQUEST_TIMEOUT_MS: ${INTELLIGENCE_REQUEST_TIMEOUT_MS:-2000}
       MONGODB_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME:-nexus_admin}:${MONGO_INITDB_ROOT_PASSWORD:-change_me_mongo_password}@mongodb:27017/${MONGO_DB_NAME:-nexus_lmis}?authSource=admin
       REDIS_URL: redis://:${REDIS_PASSWORD:-change_me_redis_password}@redis:6379
       KAFKA_BROKERS: kafka:9092
+      KAFKA_CLIENT_ID: ${KAFKA_CLIENT_ID:-nexus-lmis}
       JWT_SECRET: ${JWT_SECRET:-change_me_to_a_long_random_secret_in_local_env}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1d}
       RATE_LIMIT_WINDOW_MS: ${RATE_LIMIT_WINDOW_MS:-900000}
       RATE_LIMIT_MAX_REQUESTS: ${RATE_LIMIT_MAX_REQUESTS:-100}
     ports:
@@ -158,8 +174,10 @@ services:
       dockerfile: Dockerfile
       args:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:5000/api}
+        VITE_APP_NAME: ${VITE_APP_NAME:-NEXUS LMIS}
     container_name: nexus-frontend
     restart: unless-stopped
+    logging: *default-logging
     ports:
       - "${FRONTEND_PORT:-3000}:80"
     depends_on:
