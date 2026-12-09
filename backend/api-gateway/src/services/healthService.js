@@ -2,7 +2,7 @@ import { env } from '../config/env.js';
 
 async function probeIntelligenceEndpoint(path) {
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 2000);
+  const timeoutId = setTimeout(() => controller.abort(), env.intelligenceRequestTimeoutMs);
 
   try {
     const response = await fetch(`${env.intelligenceServiceUrl}${path}`, {

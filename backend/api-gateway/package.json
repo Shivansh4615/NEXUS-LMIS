@@ -8,7 +8,10 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node --test tests/**/*.test.js"
+    "test": "node --test tests/**/*.test.js",
+    "lint": "node --check src/server.js src/app.js src/config/env.js src/services/healthService.js",
+    "health:check": "node -e \"fetch('http://127.0.0.1:' + (process.env.API_GATEWAY_PORT || 5000) + '/api/health?deep=true').then(async r => { console.log(await r.text()); process.exit(r.ok ? 0 : 1); }).catch(() => process.exit(1))\"",
+    "health:ready": "node -e \"fetch('http://127.0.0.1:' + (process.env.API_GATEWAY_PORT || 5000) + '/api/ready').then(async r => { console.log(await r.text()); process.exit(r.ok ? 0 : 1); }).catch(() => process.exit(1))\""
   },
   "dependencies": {
     "cors": "^2.8.5",

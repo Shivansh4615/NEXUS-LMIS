@@ -62,3 +62,7 @@ Because Node.js executes JavaScript on a single event loop, CPU-intensive analyt
   - *Worker Threads:* Time-series smoothing/forecasting (Holt-Winters, moving average, trend regression), district-trade gap scoring, and batch recommendation generation.
 - **Data Transfer & Backpressure:** Pass lean numeric arrays/plain JSON (or `Float64Array` buffers for large historical series) via structured clone/transferables, enforce per-job execution timeouts, and queue excess batch jobs with bounded concurrency to prevent OOM crashes.
 - **Implementation Schedule:** Worker pool scaffolding and forecasting algorithms are scheduled for **Phase 3 (Days 10–13)** and are intentionally not implemented prematurely on Day 1.
+
+## 6. Polyglot Language Strategy (Planned Evaluation at Day 10)
+
+NEXUS LMIS retains **JavaScript / Node.js** across Frontend, API Gateway, Ingestion Service, and Intelligence Service, while documenting an architectural proposal ([docs/architecture/language-strategy.md](docs/architecture/language-strategy.md) and **ADR-011**) for evaluating a separate Python microservice strictly for advanced statistical forecasting and ML around Day 10.

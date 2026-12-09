@@ -5,9 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite --port 3000",
+    "start": "vite preview --port 3000",
     "build": "vite build",
     "preview": "vite preview --port 3000",
-    "test": "vitest run"
+    "test": "vitest run",
+    "lint": "node --check vite.config.js tailwind.config.js postcss.config.js"
   },
   "dependencies": {
     "axios": "^1.7.9",
