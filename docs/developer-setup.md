@@ -44,16 +44,16 @@ Copy-Item .env.example .env
 ```
 
 For standalone per-service runs outside Docker Compose, service-specific templates are also available:
-- [frontend/.env.example](file:///d:/NEXUS%20LMIS/frontend/.env.example)
-- [backend/api-gateway/.env.example](file:///d:/NEXUS%20LMIS/backend/api-gateway/.env.example)
-- [backend/intelligence-service/.env.example](file:///d:/NEXUS%20LMIS/backend/intelligence-service/.env.example)
-- [backend/ingestion-service/.env.example](file:///d:/NEXUS%20LMIS/backend/ingestion-service/.env.example)
+- [frontend/.env.example](../frontend/.env.example)
+- [backend/api-gateway/.env.example](../backend/api-gateway/.env.example)
+- [backend/intelligence-service/.env.example](../backend/intelligence-service/.env.example)
+- [backend/ingestion-service/.env.example](../backend/ingestion-service/.env.example)
 
 ### Development, Testing & Production Environment Rules
 - **`development` / `test`:** Backend services provide non-sensitive localhost defaults only (`localhost:27017`, `localhost:5000`, `localhost:8081`). **No passwords or JWT secrets are hardcoded in source code.**
 - **`production` (`NODE_ENV=production`):** Startup Zod validation requires explicit `MONGODB_URI`, `REDIS_URL`, and `JWT_SECRET` (API Gateway) and explicit `MONGODB_URI` (Intelligence & Ingestion Services). Missing or malformed values fail fast at startup without exposing credential strings.
 - **`STRICT_PRODUCTION_SECRETS=true`:** Rejects any `change_me_*` placeholder strings at startup. Keep `false` only for local Docker evaluation; always set `true` and rotate secrets for staging/production.
-- **Git Safety:** `.env`, `.env.*`, `backend/*/.env*`, and `frontend/.env*` are ignored via [.gitignore](file:///d:/NEXUS%20LMIS/.gitignore) (except `*.env.example`). Never commit real secrets.
+- **Git Safety:** `.env`, `.env.*`, `backend/*/.env*`, and `frontend/.env*` are ignored via [.gitignore](../.gitignore) (except `*.env.example`). Never commit real secrets.
 
 ---
 
@@ -136,7 +136,7 @@ npm --prefix frontend run start
 
 Run all four workspace test suites from root:
 ```powershell
-npm run test:all
+npm test
 ```
 
 Or run individual suites:
@@ -145,6 +145,12 @@ npm run test:ingestion
 npm run test:intelligence
 npm run test:gateway
 npm run test:frontend
+```
+
+For live service readiness checks against running HTTP processes:
+```powershell
+npm --prefix backend/api-gateway run health:ready
+npm --prefix backend/intelligence-service run health:ready
 ```
 
 Run lightweight Node.js ESM syntax verification (`node --check`) across all packages:
@@ -235,7 +241,7 @@ docker compose logs -f --tail=100 mongodb
 | `Invalid ... environment configuration` on startup | Missing/empty required production env var or invalid URI scheme | Verify `.env` exists (`Copy-Item .env.example .env`); check `MONGODB_URI` starts with `mongodb://` and `JWT_SECRET` >= 16 chars in production |
 | `503 Service Unavailable` from `/api/ready` | `intelligence-service` or `mongodb` still booting or unreachable | Check `docker compose ps` and `docker compose logs intelligence-service mongodb` |
 | `ECONNREFUSED 127.0.0.1:27017` when running local ingestion script | Host ports aren't exposed under default `docker-compose.yml` | Use `npm run compose:up:dev` (exposes internal ports on `127.0.0.1`) or run the script on `nexuslmis_nexus-internal` via Docker |
-| MongoDB error code `121` (`Document failed validation`) | Document violates strict `$jsonSchema` (negative integer, missing provenance, bad `YYYY-MM` period) | Run Zod validation first or inspect schema rules in [collectionValidators.js](file:///d:/NEXUS%20LMIS/backend/ingestion-service/src/constants/collectionValidators.js) |
+| MongoDB error code `121` (`Document failed validation`) | Document violates strict `$jsonSchema` (negative integer, missing provenance, bad `YYYY-MM` period) | Run Zod validation first or inspect schema rules in [collectionValidators.js](../backend/ingestion-service/src/constants/collectionValidators.js) |
 | Port `3000` or `5000` already in use | Previous local server or another app bound the port | Override `FRONTEND_PORT` / `API_GATEWAY_PORT` in `.env` or stop the conflicting process |
 | `docker compose up --build` fails offline | npm/Docker Hub DNS unavailable during image layer pull/install | Verify host internet/DNS, or start cached images without `--build` via `npm run compose:up` |
 
