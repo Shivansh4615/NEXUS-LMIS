@@ -2,6 +2,20 @@
 
 All notable changes to **NEXUS LMIS** are documented in this file.
 
+## [0.5.0] - Day 5: Development Environment Setup, Infrastructure Readiness & Polyglot Strategy
+
+### Added
+- Root and per-service `.env.example` templates (`frontend/.env.example`, `backend/api-gateway/.env.example`, `backend/intelligence-service/.env.example`, `backend/ingestion-service/.env.example`) documenting dev, test, and production environment settings.
+- Hardened startup environment validation (`parseEnv`, `EnvValidationError`) across `api-gateway`, `intelligence-service`, and `ingestion-service` with zero hardcoded passwords/secrets and safe error messages that never expose credentials, covered by 9 new unit tests (`36/36` ingestion, `9/9` intelligence, `9/9` gateway, `2/2` frontend).
+- Unified workspace root `package.json` (`test:all`, `build`, `lint`, `compose:*`, `db:*`, `health:check`) and standardised `test:unit`, `test:integration`, `lint`, `start`, `dev`, and `health:check` scripts across all four services.
+- Automated 6-container & infrastructure health verification script (`infrastructure/scripts/checkEnvironment.mjs`).
+- Comprehensive developer onboarding and troubleshooting guide in `docs/developer-setup.md`.
+- Polyglot language strategy architecture proposal (`docs/architecture/language-strategy.md`) and `ADR-011` in `docs/decision-log.md` retaining Node.js across existing services while proposing a Day 10+ evaluation for a separate Python forecasting microservice.
+
+### Changed
+- Added log rotation (`json-file`, `10m` x 3), `VITE_APP_NAME` build arg, and consistent env pass-through in `docker-compose.yml` while preserving all persistent storage volumes and internal network isolation.
+- Strengthened `.gitignore` patterns to ignore `.env*` environment variants across workspace subdirectories while keeping `.env.example` templates tracked.
+
 ## [0.4.0] - Day 4: MongoDB Data Layer Hardening, Schema Validation & Index Optimization
 
 ### Added
