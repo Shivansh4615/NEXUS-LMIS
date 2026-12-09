@@ -6,7 +6,10 @@
   "description": "NEXUS LMIS Data Ingestion, Validation, Provenance & MongoDB Hardening Layer",
   "main": "src/index.js",
   "scripts": {
+    "start": "node src/scripts/ingestSample.js",
+    "dev": "node --watch src/scripts/ingestSample.js",
     "test": "node --test tests/**/*.test.js",
+    "lint": "node --check src/index.js src/config/env.js src/config/mongo.js src/services/migrationService.js src/services/mongoSetupService.js",
     "generate:sample": "node src/scripts/generateSampleData.js",
     "ingest:sample": "node src/scripts/ingestSample.js",
     "normalize:sample": "node src/scripts/normalizeSample.js",
