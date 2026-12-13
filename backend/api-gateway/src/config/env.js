@@ -39,8 +39,20 @@ const gatewayEnvSchema = z.object({
   INTELLIGENCE_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(250).max(30000).default(2000),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900000),
   RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().default(100),
+  AUTH_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900000),
+  AUTH_RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().default(30),
   JWT_SECRET: z.string().trim().min(16).optional(),
-  JWT_EXPIRES_IN: z.string().trim().min(1).default('1d'),
+  JWT_EXPIRES_IN: z.string().trim().min(1).optional(),
+  JWT_ACCESS_EXPIRES_IN: z.string().trim().min(1).optional(),
+  JWT_REFRESH_EXPIRES_IN_DAYS: z.coerce.number().int().min(1).max(90).default(7),
+  JWT_ISSUER: z.string().trim().min(1).default('nexus-lmis-api'),
+  JWT_AUDIENCE: z.string().trim().min(1).default('nexus-lmis-clients'),
+  AUTH_COOKIE_NAME: z.string().trim().min(1).default('nexus_refresh_token'),
+  AUTH_COOKIE_SAME_SITE: z.enum(['strict', 'lax', 'none']).default('strict'),
+  AUTH_COOKIE_SECURE: z.enum(['auto', 'true', 'false']).default('auto'),
+  BCRYPT_SALT_ROUNDS: z.coerce.number().int().min(4).max(14).default(12),
+  GOOGLE_CLIENT_ID: z.string().trim().min(1).optional(),
+  GOOGLE_CLIENT_SECRET: z.string().trim().min(1).optional(),
   MONGODB_URI: z
     .string()
     .trim()
@@ -48,6 +60,7 @@ const gatewayEnvSchema = z.object({
       message: 'Must start with mongodb:// or mongodb+srv://'
     })
     .optional(),
+  MONGO_DB_NAME: z.string().trim().min(1).default('nexus_lmis'),
   REDIS_URL: z
     .string()
     .trim()
@@ -103,6 +116,7 @@ export function parseEnv(rawEnv = process.env) {
   if (isPlaceholderSecret(data.JWT_SECRET)) placeholderKeys.push('JWT_SECRET');
   if (isPlaceholderSecret(data.MONGODB_URI)) placeholderKeys.push('MONGODB_URI');
   if (isPlaceholderSecret(data.REDIS_URL)) placeholderKeys.push('REDIS_URL');
+  if (isPlaceholderSecret(data.GOOGLE_CLIENT_SECRET)) placeholderKeys.push('GOOGLE_CLIENT_SECRET');
 
   if (data.NODE_ENV === 'production' && placeholderKeys.length > 0) {
     const msg = `Placeholder credentials detected in production mode for: ${placeholderKeys.join(', ')}`;
@@ -116,6 +130,12 @@ export function parseEnv(rawEnv = process.env) {
     }
   }
 
+  const accessExpiresIn = data.JWT_ACCESS_EXPIRES_IN || data.JWT_EXPIRES_IN || '15m';
+  const cookieSecure =
+    data.AUTH_COOKIE_SECURE === 'auto'
+      ? data.NODE_ENV === 'production'
+      : data.AUTH_COOKIE_SECURE === 'true';
+
   return {
     nodeEnv: data.NODE_ENV,
     port: data.API_GATEWAY_PORT,
@@ -127,9 +147,27 @@ export function parseEnv(rawEnv = process.env) {
     jwt: {
       configured: Boolean(data.JWT_SECRET),
       secret: data.JWT_SECRET || null,
-      expiresIn: data.JWT_EXPIRES_IN
+      expiresIn: accessExpiresIn,
+      accessExpiresIn,
+      refreshExpiresInDays: data.JWT_REFRESH_EXPIRES_IN_DAYS,
+      issuer: data.JWT_ISSUER,
+      audience: data.JWT_AUDIENCE
+    },
+    authCookie: {
+      name: data.AUTH_COOKIE_NAME,
+      sameSite: data.AUTH_COOKIE_SAME_SITE,
+      secure: cookieSecure,
+      httpOnly: true,
+      path: '/api/auth'
+    },
+    bcryptSaltRounds: data.BCRYPT_SALT_ROUNDS,
+    google: {
+      configured: Boolean(data.GOOGLE_CLIENT_ID),
+      clientId: data.GOOGLE_CLIENT_ID || null,
+      clientSecret: data.GOOGLE_CLIENT_SECRET || null
     },
     mongodbUri: data.MONGODB_URI || null,
+    mongoDbName: data.MONGO_DB_NAME,
     redisUrl: data.REDIS_URL || null,
     kafka: {
       brokers: data.KAFKA_BROKERS.split(',').map((b) => b.trim()).filter(Boolean),
@@ -138,6 +176,10 @@ export function parseEnv(rawEnv = process.env) {
     rateLimit: {
       windowMs: data.RATE_LIMIT_WINDOW_MS,
       maxRequests: data.RATE_LIMIT_MAX_REQUESTS
+    },
+    authRateLimit: {
+      windowMs: data.AUTH_RATE_LIMIT_WINDOW_MS,
+      maxRequests: data.AUTH_RATE_LIMIT_MAX_REQUESTS
     }
   };
 }
