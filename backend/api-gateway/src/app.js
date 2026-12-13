@@ -5,9 +5,9 @@ import { env } from './config/env.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { notFoundHandler } from './middleware/notFoundHandler.js';
 import { requestLogger } from './middleware/requestLogger.js';
-import apiRoutes from './routes/index.js';
+import { createApiRouter } from './routes/index.js';
 
-export function createApp() {
+export function createApp(options = {}) {
   const app = express();
 
   app.use(helmet());
@@ -20,7 +20,7 @@ export function createApp() {
   app.use(express.json({ limit: '1mb' }));
   app.use(requestLogger);
 
-  app.use('/api', apiRoutes);
+  app.use('/api', createApiRouter(options.auth));
 
   app.use(notFoundHandler);
   app.use(errorHandler);
