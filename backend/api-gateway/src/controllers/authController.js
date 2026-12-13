@@ -1,4 +1,5 @@
 import { env } from '../config/env.js';
+import { AppError } from '../utils/AppError.js';
 
 function parseCookies(cookieHeader) {
   if (!cookieHeader || typeof cookieHeader !== 'string') return {};
@@ -20,7 +21,10 @@ function parseCookies(cookieHeader) {
 
 function getRequestMetadata(req) {
   return {
-    userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'].slice(0, 256) : null,
+    userAgent:
+      typeof req.headers['user-agent'] === 'string'
+        ? req.headers['user-agent'].slice(0, 256)
+        : null,
     ipAddress: req.ip || null
   };
 }
@@ -44,6 +48,21 @@ function clearRefreshCookie(res, cookieConfig) {
   });
 }
 
+function toSafeClientSessionPayload(result) {
+  // Never expose raw refreshToken in JSON responses so browser JavaScript cannot access it via XSS
+  const { refreshToken: _omittedRefreshToken, ...publicSession } = result;
+  return publicSession;
+}
+
+function assertTrustedCookieOrigin(req, allowedOrigins = env.corsOrigin) {
+  const origin = req.headers.origin;
+  if (!origin) return;
+  const allowlist = allowedOrigins.split(',').map((item) => item.trim());
+  if (!allowlist.includes(origin)) {
+    throw new AppError('Untrusted request origin for cookie session endpoint', 403, 'CSRF_ORIGIN_MISMATCH');
+  }
+}
+
 export function createAuthController(authService, cookieConfig = env.authCookie) {
   return {
     register: async (req, res, next) => {
@@ -56,7 +75,7 @@ export function createAuthController(authService, cookieConfig = env.authCookie)
           metadata: getRequestMetadata(req)
         });
         attachRefreshCookie(res, result.refreshToken, result.refreshExpiresAt, cookieConfig);
-        return res.status(201).json(result);
+        return res.status(201).json(toSafeClientSessionPayload(result));
       } catch (err) {
         return next(err);
       }
@@ -70,7 +89,7 @@ export function createAuthController(authService, cookieConfig = env.authCookie)
           metadata: getRequestMetadata(req)
         });
         attachRefreshCookie(res, result.refreshToken, result.refreshExpiresAt, cookieConfig);
-        return res.status(200).json(result);
+        return res.status(200).json(toSafeClientSessionPayload(result));
       } catch (err) {
         return next(err);
       }
@@ -83,7 +102,7 @@ export function createAuthController(authService, cookieConfig = env.authCookie)
           metadata: getRequestMetadata(req)
         });
         attachRefreshCookie(res, result.refreshToken, result.refreshExpiresAt, cookieConfig);
-        return res.status(200).json(result);
+        return res.status(200).json(toSafeClientSessionPayload(result));
       } catch (err) {
         return next(err);
       }
@@ -92,13 +111,17 @@ export function createAuthController(authService, cookieConfig = env.authCookie)
     refresh: async (req, res, next) => {
       try {
         const cookies = parseCookies(req.headers.cookie);
-        const rawRefreshToken = cookies[cookieConfig.name] || req.body?.refreshToken || null;
+        const cookieToken = cookies[cookieConfig.name];
+        if (cookieToken) {
+          assertTrustedCookieOrigin(req);
+        }
+        const rawRefreshToken = cookieToken || req.body?.refreshToken || null;
         const result = await authService.refresh({
           rawRefreshToken,
           metadata: getRequestMetadata(req)
         });
         attachRefreshCookie(res, result.refreshToken, result.refreshExpiresAt, cookieConfig);
-        return res.status(200).json(result);
+        return res.status(200).json(toSafeClientSessionPayload(result));
       } catch (err) {
         if (err.code === 'REFRESH_TOKEN_REUSED' || err.code === 'REFRESH_TOKEN_EXPIRED') {
           clearRefreshCookie(res, cookieConfig);
@@ -110,7 +133,11 @@ export function createAuthController(authService, cookieConfig = env.authCookie)
     logout: async (req, res, next) => {
       try {
         const cookies = parseCookies(req.headers.cookie);
-        const rawRefreshToken = cookies[cookieConfig.name] || req.body?.refreshToken || null;
+        const cookieToken = cookies[cookieConfig.name];
+        if (cookieToken) {
+          assertTrustedCookieOrigin(req);
+        }
+        const rawRefreshToken = cookieToken || req.body?.refreshToken || null;
         const outcome = await authService.logout({ rawRefreshToken });
         clearRefreshCookie(res, cookieConfig);
         return res.status(200).json({

@@ -49,18 +49,28 @@ describe('API Gateway Environment Configuration & Validation', () => {
     );
   });
 
-  it('enforces non-placeholder secrets when STRICT_PRODUCTION_SECRETS=true', () => {
+  it('unconditionally refuses placeholder credentials or short JWT secrets in production even if STRICT_PRODUCTION_SECRETS=false', () => {
     assert.equal(isPlaceholderSecret('change_me_to_a_long_random_secret_in_local_env'), true);
     assert.throws(
       () =>
         parseEnv({
           NODE_ENV: 'production',
-          STRICT_PRODUCTION_SECRETS: 'true',
+          STRICT_PRODUCTION_SECRETS: 'false',
           JWT_SECRET: 'change_me_to_a_long_random_secret_in_local_env',
           MONGODB_URI: 'mongodb://nexus_admin:real_strong_pwd@mongodb:27017/nexus_lmis',
           REDIS_URL: 'redis://:real_strong_pwd@redis:6379'
         }),
-      (err) => err instanceof EnvValidationError && Boolean(err.fieldErrors.STRICT_PRODUCTION_SECRETS)
+      (err) => err instanceof EnvValidationError && Boolean(err.fieldErrors.JWT_SECRET)
+    );
+    assert.throws(
+      () =>
+        parseEnv({
+          NODE_ENV: 'production',
+          JWT_SECRET: 'short_but_min_16_chars',
+          MONGODB_URI: 'mongodb://nexus_admin:real_strong_pwd@mongodb:27017/nexus_lmis',
+          REDIS_URL: 'redis://:real_strong_pwd@redis:6379'
+        }),
+      (err) => err instanceof EnvValidationError && Boolean(err.fieldErrors.JWT_SECRET)
     );
   });
 

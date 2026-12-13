@@ -48,6 +48,7 @@ export function createAuthRouter({
 
   router.post(
     '/logout',
+    authRateLimiter,
     validateRequest({ body: refreshTokenBodySchema }),
     authController.logout
   );

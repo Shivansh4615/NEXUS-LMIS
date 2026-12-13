@@ -131,6 +131,15 @@ export class AuthService {
         throw new AppError('Account is disabled', 403, 'ACCOUNT_DISABLED');
       }
 
+      // Prevent pre-account takeover: refuse silent linking onto unverified local password accounts
+      if (existingByEmail.passwordHash && !existingByEmail.emailVerified) {
+        throw new AppError(
+          'Existing local account email must be verified before linking Google sign-in',
+          409,
+          'ACCOUNT_LINKING_REQUIRES_VERIFIED_EMAIL'
+        );
+      }
+
       // Link Google sub safely while preserving existing passwordHash, name, and role
       user = await this.userRepository.linkGoogleAccount({
         userId: existingByEmail.userId,
@@ -142,22 +151,33 @@ export class AuthService {
       return this._issueTokenPair(user, metadata);
     }
 
-    const created = await this.userRepository.createUser({
-      userId: crypto.randomUUID(),
-      email: verifiedGoogle.email,
-      name: verifiedGoogle.name,
-      passwordHash: null,
-      role: DEFAULT_PUBLIC_ROLE,
-      authProviders: ['google'],
-      googleSub: verifiedGoogle.googleSub,
-      emailVerified: true,
-      isActive: true,
-      lastLoginAt: now,
-      createdAt: now,
-      updatedAt: now
-    });
+    try {
+      const created = await this.userRepository.createUser({
+        userId: crypto.randomUUID(),
+        email: verifiedGoogle.email,
+        name: verifiedGoogle.name,
+        passwordHash: null,
+        role: DEFAULT_PUBLIC_ROLE,
+        authProviders: ['google'],
+        googleSub: verifiedGoogle.googleSub,
+        emailVerified: true,
+        isActive: true,
+        lastLoginAt: now,
+        createdAt: now,
+        updatedAt: now
+      });
 
-    return this._issueTokenPair(created, metadata);
+      return this._issueTokenPair(created, metadata);
+    } catch (error) {
+      // Handle concurrent duplicate Google account creation cleanly if identical googleSub won the race
+      if (error?.statusCode === 409) {
+        const racedUser = await this.userRepository.findByGoogleSub(verifiedGoogle.googleSub);
+        if (racedUser && racedUser.email === verifiedGoogle.email && racedUser.isActive) {
+          return this._issueTokenPair(racedUser, metadata);
+        }
+      }
+      throw error;
+    }
   }
 
   async refresh({ rawRefreshToken, metadata = {} }) {

@@ -136,15 +136,39 @@ describe('Day 6 Auth MongoDB Schemas, Indexes, Migrations & Repositories', () =>
 
     const refreshRepo = new MongoRefreshTokenRepository(async () => ({
       collection: () => ({
-        updateOne: async () => ({ modifiedCount: 0 })
+        countDocuments: async () => 0,
+        updateOne: async (_filter) => ({ modifiedCount: 0 }),
+        updateMany: async () => ({ modifiedCount: 1 })
       })
     }));
 
     const rotRes = await refreshRepo.rotateToken({
       oldTokenHash: 'a'.repeat(64),
-      newTokenDoc: { tokenId: 'next' }
+      newTokenDoc: { tokenId: 'next', tokenFamilyId: 'fam-1' }
     });
     assert.equal(rotRes.rotated, false);
+
+    // Post-insert compromise fence must catch mid-rotation family compromise and fail rotation
+    let callNum = 0;
+    const midRaceRepo = new MongoRefreshTokenRepository(async () => ({
+      collection: () => ({
+        countDocuments: async () => {
+          callNum += 1;
+          return callNum === 1 ? 0 : 1;
+        },
+        updateOne: async (filter) => {
+          assert.ok(filter.expiresAt?.$gt instanceof Date);
+          return { modifiedCount: 1 };
+        },
+        insertOne: async () => ({ acknowledged: true }),
+        updateMany: async () => ({ modifiedCount: 1 })
+      })
+    }));
+    const raceOutcome = await midRaceRepo.rotateToken({
+      oldTokenHash: 'a'.repeat(64),
+      newTokenDoc: { tokenId: 'next', tokenFamilyId: 'fam-2', tokenHash: 'b'.repeat(64) }
+    });
+    assert.equal(raceOutcome.rotated, false);
   });
 
   it('hardens gateway MongoClient singleton pooling, URI redaction, and failure cleanup', async () => {

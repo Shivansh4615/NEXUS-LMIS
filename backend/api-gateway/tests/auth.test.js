@@ -21,16 +21,27 @@ const TEST_JWT_CONFIG = {
 
 const TEST_GOOGLE_CLIENT_ID = 'test-client-123.apps.googleusercontent.com';
 
+function extractRefreshCookie(res) {
+  const cookies = res.headers['set-cookie'] || [];
+  const target = cookies.find((c) => c.startsWith('nexus_refresh_token='));
+  if (!target) return null;
+  const pair = target.split(';')[0];
+  const rawToken = pair.slice('nexus_refresh_token='.length);
+  return { cookieHeader: pair, rawToken, fullHeader: target };
+}
+
 function buildTestGateway({
   initialUsers = [],
+  userRepository: customUserRepo = null,
+  refreshTokenRepository: customRefreshRepo = null,
   googleVerifier = null,
   googleClientId = TEST_GOOGLE_CLIENT_ID,
   rateLimitOptions = { windowMs: 60000, max: 500 },
   enableRbacProbeRoutes = true,
   jwtConfig = TEST_JWT_CONFIG
 } = {}) {
-  const userRepository = new InMemoryUserRepository(initialUsers);
-  const refreshTokenRepository = new InMemoryRefreshTokenRepository();
+  const userRepository = customUserRepo || new InMemoryUserRepository(initialUsers);
+  const refreshTokenRepository = customRefreshRepo || new InMemoryRefreshTokenRepository();
   const tokenService = new TokenService(jwtConfig, 'test');
 
   const googleAuthService = new GoogleAuthService({
@@ -50,7 +61,7 @@ function buildTestGateway({
       refreshTokenRepository,
       tokenService,
       googleAuthService,
-      saltRounds: 4, // fast test cost while keeping bcrypt hashing active
+      saltRounds: 4,
       rateLimitOptions,
       cookieConfig: {
         name: 'nexus_refresh_token',
@@ -68,7 +79,7 @@ function buildTestGateway({
 
 describe('Day 6 API Gateway Authentication, JWT, Refresh Rotation, RBAC & Google OAuth', () => {
   describe('Registration & Password-Based Login', () => {
-    it('registers user with normalized email, bcrypt hash, default role, HttpOnly cookie, and no leaked hash', async () => {
+    it('registers user with normalized email, bcrypt hash, default role, HttpOnly cookie, and zero raw refreshToken JSON leakage', async () => {
       const { app, userRepository } = buildTestGateway();
 
       const res = await request(app).post('/api/auth/register').send({
@@ -79,12 +90,17 @@ describe('Day 6 API Gateway Authentication, JWT, Refresh Rotation, RBAC & Google
 
       assert.equal(res.status, 201);
       assert.ok(res.body.accessToken);
-      assert.ok(res.body.refreshToken);
+      assert.equal(res.body.refreshToken, undefined);
       assert.equal(res.body.tokenType, 'Bearer');
       assert.equal(res.body.user.email, 'priya.sharma@example.in');
       assert.equal(res.body.user.role, DEFAULT_PUBLIC_ROLE);
       assert.equal(res.body.user.passwordHash, undefined);
-      assert.ok(res.headers['set-cookie']?.some((c) => c.includes('nexus_refresh_token=') && c.includes('HttpOnly')));
+
+      const cookieInfo = extractRefreshCookie(res);
+      assert.ok(cookieInfo);
+      assert.ok(cookieInfo.fullHeader.includes('HttpOnly'));
+      assert.ok(cookieInfo.fullHeader.includes('SameSite=Strict'));
+      assert.ok(cookieInfo.fullHeader.includes('Path=/api/auth'));
 
       const persisted = await userRepository.findByEmail('priya.sharma@example.in');
       assert.ok(persisted.passwordHash.startsWith('$2'));
@@ -126,7 +142,7 @@ describe('Day 6 API Gateway Authentication, JWT, Refresh Rotation, RBAC & Google
       assert.equal(adminAttempt.body.error.code, 'FORBIDDEN_ROLE_ASSIGNMENT');
     });
 
-    it('logs in valid credentials and returns identical generic error for wrong password or unknown email', async () => {
+    it('logs in valid credentials without returning raw refreshToken in JSON and returns generic errors on invalid login', async () => {
       const { app } = buildTestGateway();
 
       await request(app).post('/api/auth/register').send({
@@ -141,6 +157,8 @@ describe('Day 6 API Gateway Authentication, JWT, Refresh Rotation, RBAC & Google
       });
       assert.equal(okRes.status, 200);
       assert.ok(okRes.body.accessToken);
+      assert.equal(okRes.body.refreshToken, undefined);
+      assert.ok(extractRefreshCookie(okRes));
       assert.equal(okRes.body.user.email, 'neha@example.in');
 
       const badPassRes = await request(app).post('/api/auth/login').send({
@@ -215,35 +233,52 @@ describe('Day 6 API Gateway Authentication, JWT, Refresh Rotation, RBAC & Google
     });
   });
 
-  describe('Refresh Token Hashing, Rotation, Reuse Detection & Logout Revocation', () => {
-    it('stores only SHA-256 hashes, rotates refresh tokens, revokes family on reuse, and revokes on logout', async () => {
+  describe('Refresh Token Hashing, Concurrency, Rotation, Reuse Detection, CSRF & Expiration', () => {
+    it('stores only SHA-256 hashes, rotates via HttpOnly cookie, revokes family on reuse, and enforces CSRF Origin', async () => {
       const { app, refreshTokenRepository } = buildTestGateway();
 
-      const loginRes = await request(app).post('/api/auth/register').send({
+      const regRes = await request(app).post('/api/auth/register').send({
         name: 'Simran Kaur',
         email: 'simran@example.in',
         password: 'StrongPassword#2026'
       });
 
-      const refresh1 = loginRes.body.refreshToken;
-      const hash1 = crypto.createHash('sha256').update(refresh1).digest('hex');
+      const cookie1 = extractRefreshCookie(regRes);
+      const hash1 = crypto.createHash('sha256').update(cookie1.rawToken).digest('hex');
 
-      // Raw refresh token must NOT exist as key; hash must exist
-      assert.equal(await refreshTokenRepository.findByTokenHash(refresh1), null);
+      assert.equal(await refreshTokenRepository.findByTokenHash(cookie1.rawToken), null);
       assert.ok(await refreshTokenRepository.findByTokenHash(hash1));
 
-      // Rotate refresh1 -> refresh2
-      const rotRes = await request(app).post('/api/auth/refresh').send({ refreshToken: refresh1 });
-      assert.equal(rotRes.status, 200);
-      const refresh2 = rotRes.body.refreshToken;
-      assert.notEqual(refresh2, refresh1);
+      // Cross-site forged Origin carrying cookie MUST fail with 403 CSRF_ORIGIN_MISMATCH
+      const csrfRes = await request(app)
+        .post('/api/auth/refresh')
+        .set('Cookie', cookie1.cookieHeader)
+        .set('Origin', 'https://attacker.example.com');
+      assert.equal(csrfRes.status, 403);
+      assert.equal(csrfRes.body.error.code, 'CSRF_ORIGIN_MISMATCH');
 
-      // Replay old refresh1 -> MUST detect reuse and revoke entire token family (including refresh2)
-      const reuseRes = await request(app).post('/api/auth/refresh').send({ refreshToken: refresh1 });
+      // Rotate cookie1 -> cookie2 (with allowed origin)
+      const rotRes = await request(app)
+        .post('/api/auth/refresh')
+        .set('Cookie', cookie1.cookieHeader)
+        .set('Origin', 'http://localhost:3000');
+      assert.equal(rotRes.status, 200);
+      assert.equal(rotRes.body.refreshToken, undefined);
+
+      const cookie2 = extractRefreshCookie(rotRes);
+      assert.ok(cookie2);
+      assert.notEqual(cookie2.rawToken, cookie1.rawToken);
+
+      // Replay old cookie1 -> MUST detect reuse and revoke entire token family (including cookie2)
+      const reuseRes = await request(app)
+        .post('/api/auth/refresh')
+        .set('Cookie', cookie1.cookieHeader);
       assert.equal(reuseRes.status, 401);
       assert.equal(reuseRes.body.error.code, 'REFRESH_TOKEN_REUSED');
 
-      const familyDeadRes = await request(app).post('/api/auth/refresh').send({ refreshToken: refresh2 });
+      const familyDeadRes = await request(app)
+        .post('/api/auth/refresh')
+        .set('Cookie', cookie2.cookieHeader);
       assert.equal(familyDeadRes.status, 401);
 
       // Fresh login -> logout -> token revoked
@@ -251,19 +286,64 @@ describe('Day 6 API Gateway Authentication, JWT, Refresh Rotation, RBAC & Google
         email: 'simran@example.in',
         password: 'StrongPassword#2026'
       });
-      const cookieHeader = login2.headers['set-cookie'][0];
+      const loginCookie = extractRefreshCookie(login2);
 
-      const logoutRes = await request(app).post('/api/auth/logout').set('Cookie', cookieHeader);
+      const logoutRes = await request(app)
+        .post('/api/auth/logout')
+        .set('Cookie', loginCookie.cookieHeader);
       assert.equal(logoutRes.status, 200);
       assert.equal(logoutRes.body.revoked, true);
 
       const postLogoutRefresh = await request(app)
         .post('/api/auth/refresh')
-        .send({ refreshToken: login2.body.refreshToken });
+        .set('Cookie', loginCookie.cookieHeader);
       assert.equal(postLogoutRefresh.status, 401);
     });
 
-    it('rejects expired refresh tokens', async () => {
+    it('enforces single-winner atomic rotation under two simultaneous refresh requests and revokes family cleanly', async () => {
+      // Introduce an explicit async microtask delay in findByTokenHash so both concurrent requests overlap
+      const baseRepo = new InMemoryRefreshTokenRepository();
+      const asyncOverlappingRepo = {
+        saveToken: (doc) => baseRepo.saveToken(doc),
+        findByTokenHash: async (hash) => {
+          await new Promise((r) => setTimeout(r, 15));
+          return baseRepo.findByTokenHash(hash);
+        },
+        rotateToken: (args) => baseRepo.rotateToken(args),
+        revokeByTokenHash: (hash, reason, at) => baseRepo.revokeByTokenHash(hash, reason, at),
+        revokeFamily: (familyId, reason, at) => baseRepo.revokeFamily(familyId, reason, at)
+      };
+
+      const { app } = buildTestGateway({ refreshTokenRepository: asyncOverlappingRepo });
+      const regRes = await request(app).post('/api/auth/register').send({
+        name: 'Concurrency User',
+        email: 'concurrent@example.in',
+        password: 'StrongPassword#2026'
+      });
+      const cookie = extractRefreshCookie(regRes);
+
+      const [resA, resB] = await Promise.all([
+        request(app).post('/api/auth/refresh').set('Cookie', cookie.cookieHeader),
+        request(app).post('/api/auth/refresh').set('Cookie', cookie.cookieHeader)
+      ]);
+
+      const statuses = [resA.status, resB.status].sort();
+      assert.deepEqual(statuses, [200, 401]);
+
+      const loser = resA.status === 401 ? resA : resB;
+      const winner = resA.status === 200 ? resA : resB;
+      assert.equal(loser.body.error.code, 'REFRESH_TOKEN_REUSED');
+
+      // Because concurrent reuse occurred, the entire family is compromised — even winner's new cookie is revoked
+      const winnerCookie = extractRefreshCookie(winner);
+      const followUp = await request(app)
+        .post('/api/auth/refresh')
+        .set('Cookie', winnerCookie.cookieHeader);
+      assert.equal(followUp.status, 401);
+      assert.equal(followUp.body.error.code, 'REFRESH_TOKEN_REUSED');
+    });
+
+    it('rejects expired refresh tokens even before background MongoDB TTL cleanup removes them', async () => {
       const passwordHash = await bcrypt.hash('ValidPass#2026', 4);
       const userId = crypto.randomUUID();
       const { app, refreshTokenRepository, tokenService } = buildTestGateway({
@@ -298,7 +378,9 @@ describe('Day 6 API Gateway Authentication, JWT, Refresh Rotation, RBAC & Google
         replacedByTokenId: null
       });
 
-      const res = await request(app).post('/api/auth/refresh').send({ refreshToken: expiredRaw });
+      const res = await request(app)
+        .post('/api/auth/refresh')
+        .set('Cookie', `nexus_refresh_token=${expiredRaw}`);
       assert.equal(res.status, 401);
       assert.equal(res.body.error.code, 'REFRESH_TOKEN_EXPIRED');
     });
@@ -336,10 +418,8 @@ describe('Day 6 API Gateway Authentication, JWT, Refresh Rotation, RBAC & Google
         tokens[role] = res.body.accessToken;
       }
 
-      // Unauthenticated -> 401
       assert.equal((await request(app).get('/api/auth/rbac/admin')).status, 401);
 
-      // Admin -> 200 on all RBAC routes
       for (const scope of ['admin', 'planner', 'analyst', 'training-provider']) {
         const res = await request(app)
           .get(`/api/auth/rbac/${scope}`)
@@ -347,7 +427,6 @@ describe('Day 6 API Gateway Authentication, JWT, Refresh Rotation, RBAC & Google
         assert.equal(res.status, 200);
       }
 
-      // Planner -> 200 planner/analyst, 403 admin & training-provider
       assert.equal(
         (await request(app).get('/api/auth/rbac/planner').set('Authorization', `Bearer ${tokens.planner}`)).status,
         200
@@ -365,7 +444,6 @@ describe('Day 6 API Gateway Authentication, JWT, Refresh Rotation, RBAC & Google
         403
       );
 
-      // Analyst -> 200 analyst, 403 planner/admin/training-provider
       assert.equal(
         (await request(app).get('/api/auth/rbac/analyst').set('Authorization', `Bearer ${tokens.analyst}`)).status,
         200
@@ -375,7 +453,6 @@ describe('Day 6 API Gateway Authentication, JWT, Refresh Rotation, RBAC & Google
         403
       );
 
-      // Training Provider -> 200 training-provider, 403 admin/planner/analyst
       assert.equal(
         (
           await request(app)
@@ -393,7 +470,6 @@ describe('Day 6 API Gateway Authentication, JWT, Refresh Rotation, RBAC & Google
         403
       );
 
-      // Probe routes hidden when disabled (production behavior)
       const { app: prodApp } = buildTestGateway({
         initialUsers: seededUsers,
         enableRbacProbeRoutes: false
@@ -405,16 +481,30 @@ describe('Day 6 API Gateway Authentication, JWT, Refresh Rotation, RBAC & Google
     });
   });
 
-  describe('Google OAuth 2.0 Backend Verification & Account Linking (Mocked OAuth2Client)', () => {
-    it('creates new Google user with default role, links verified local email safely, and issues NEXUS JWTs', async () => {
+  describe('Google OAuth 2.0 Backend Verification & Safe Account Linking (Mocked OAuth2Client)', () => {
+    it('creates new Google user safely, links verified existing email preserving password/role, and blocks pre-takeover on unverified email', async () => {
       const nowSec = Math.floor(Date.now() / 1000);
       const localPasswordHash = await bcrypt.hash('LocalPass#2026', 4);
-      const existingPlanner = {
-        userId: 'planner-local-1',
-        email: 'planner.local@msde.gov.in',
-        name: 'Existing Planner',
+      const verifiedPlanner = {
+        userId: 'planner-verified-1',
+        email: 'planner.verified@msde.gov.in',
+        name: 'Existing Verified Planner',
         passwordHash: localPasswordHash,
         role: ROLES.PLANNER,
+        authProviders: ['local'],
+        googleSub: null,
+        emailVerified: true,
+        isActive: true,
+        lastLoginAt: null,
+        createdAt: new Date(),
+        updatedAt: new Date()
+      };
+      const unverifiedLocalUser = {
+        userId: 'unverified-local-2',
+        email: 'prehijack@msde.gov.in',
+        name: 'Prehijacked Name',
+        passwordHash: localPasswordHash,
+        role: ROLES.ANALYST,
         authProviders: ['local'],
         googleSub: null,
         emailVerified: false,
@@ -436,17 +526,26 @@ describe('Day 6 API Gateway Authentication, JWT, Refresh Rotation, RBAC & Google
         },
         'valid-linking-token-12345': {
           sub: 'google-sub-002',
-          email: 'planner.local@msde.gov.in',
+          email: 'planner.verified@msde.gov.in',
           email_verified: true,
           name: 'Google Altered Name',
           aud: TEST_GOOGLE_CLIENT_ID,
           iss: 'accounts.google.com',
           exp: nowSec + 3600
+        },
+        'prehijack-attempt-token-12345': {
+          sub: 'google-sub-003',
+          email: 'prehijack@msde.gov.in',
+          email_verified: true,
+          name: 'Real Victim',
+          aud: TEST_GOOGLE_CLIENT_ID,
+          iss: 'https://accounts.google.com',
+          exp: nowSec + 3600
         }
       };
 
       const { app, userRepository } = buildTestGateway({
-        initialUsers: [existingPlanner],
+        initialUsers: [verifiedPlanner, unverifiedLocalUser],
         googleVerifier: async ({ idToken }) => {
           const claims = verifierMap[idToken];
           if (!claims) throw new Error('Invalid token signature');
@@ -454,37 +553,42 @@ describe('Day 6 API Gateway Authentication, JWT, Refresh Rotation, RBAC & Google
         }
       });
 
-      // 1. New Google user creation
       const newRes = await request(app)
         .post('/api/auth/google')
         .send({ idToken: 'valid-new-google-token-12345' });
       assert.equal(newRes.status, 200);
+      assert.equal(newRes.body.refreshToken, undefined);
+      assert.ok(extractRefreshCookie(newRes));
       assert.equal(newRes.body.user.email, 'newuser@googlemail.com');
       assert.equal(newRes.body.user.role, DEFAULT_PUBLIC_ROLE);
       assert.deepEqual(newRes.body.user.authProviders, ['google']);
-      assert.ok(newRes.body.accessToken);
-      assert.ok(newRes.body.refreshToken);
 
-      // 2. Existing Google user re-login without duplicates
       const againRes = await request(app)
         .post('/api/auth/google')
         .send({ idToken: 'valid-new-google-token-12345' });
       assert.equal(againRes.status, 200);
       assert.equal(againRes.body.user.userId, newRes.body.user.userId);
 
-      // 3. Safe account linking preserves existing passwordHash, name, and planner role
+      // Verified local account safely links Google sub preserving passwordHash, name, and role
       const linkRes = await request(app)
         .post('/api/auth/google')
         .send({ idToken: 'valid-linking-token-12345' });
       assert.equal(linkRes.status, 200);
-      assert.equal(linkRes.body.user.userId, 'planner-local-1');
+      assert.equal(linkRes.body.user.userId, 'planner-verified-1');
       assert.equal(linkRes.body.user.role, ROLES.PLANNER);
-      assert.equal(linkRes.body.user.name, 'Existing Planner');
+      assert.equal(linkRes.body.user.name, 'Existing Verified Planner');
       assert.deepEqual(linkRes.body.user.authProviders.sort(), ['google', 'local']);
 
-      const linkedRecord = await userRepository.findByUserId('planner-local-1');
+      const linkedRecord = await userRepository.findByUserId('planner-verified-1');
       assert.equal(linkedRecord.passwordHash, localPasswordHash);
       assert.equal(linkedRecord.googleSub, 'google-sub-002');
+
+      // Unverified local password account blocks silent linking to prevent pre-account takeover
+      const preHijackBlocked = await request(app)
+        .post('/api/auth/google')
+        .send({ idToken: 'prehijack-attempt-token-12345' });
+      assert.equal(preHijackBlocked.status, 409);
+      assert.equal(preHijackBlocked.body.error.code, 'ACCOUNT_LINKING_REQUIRES_VERIFIED_EMAIL');
     });
 
     it('rejects invalid signature, expired, wrong audience, wrong issuer, unverified email, conflict, and missing client ID', async () => {
@@ -599,24 +703,24 @@ describe('Day 6 API Gateway Authentication, JWT, Refresh Rotation, RBAC & Google
     });
   });
 
-  describe('Auth Rate Limiting', () => {
-    it('returns HTTP 429 when excessive login attempts exceed configured limit', async () => {
+  describe('Auth Rate Limiting & Proxy Spoof Resistance', () => {
+    it('enforces HTTP 429 and cannot be bypassed via forged X-Forwarded-For when trustProxy=false', async () => {
       const { app } = buildTestGateway({
         rateLimitOptions: { windowMs: 60000, max: 2 }
       });
 
-      const r1 = await request(app).post('/api/auth/login').send({
-        email: 'a@example.com',
-        password: 'wrong'
-      });
-      const r2 = await request(app).post('/api/auth/login').send({
-        email: 'a@example.com',
-        password: 'wrong'
-      });
-      const r3 = await request(app).post('/api/auth/login').send({
-        email: 'a@example.com',
-        password: 'wrong'
-      });
+      const r1 = await request(app)
+        .post('/api/auth/login')
+        .set('X-Forwarded-For', '203.0.113.1')
+        .send({ email: 'a@example.com', password: 'wrong' });
+      const r2 = await request(app)
+        .post('/api/auth/login')
+        .set('X-Forwarded-For', '203.0.113.2')
+        .send({ email: 'a@example.com', password: 'wrong' });
+      const r3 = await request(app)
+        .post('/api/auth/login')
+        .set('X-Forwarded-For', '203.0.113.3')
+        .send({ email: 'a@example.com', password: 'wrong' });
 
       assert.equal(r1.status, 401);
       assert.equal(r2.status, 401);

@@ -28,10 +28,20 @@ export function isPlaceholderSecret(value) {
 const gatewayEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
+  TRUST_PROXY: z
+    .string()
+    .trim()
+    .optional()
+    .default('false')
+    .transform((v) => {
+      if (v === 'false' || v === '0') return false;
+      if (/^\d+$/.test(v)) return Number(v);
+      return v;
+    }),
   STRICT_PRODUCTION_SECRETS: z
     .enum(['true', 'false'])
     .optional()
-    .default('false')
+    .default('true')
     .transform((v) => v === 'true'),
   API_GATEWAY_PORT: z.coerce.number().int().min(1).max(65535).default(5000),
   API_GATEWAY_CORS_ORIGIN: z.string().trim().min(1).default('http://localhost:3000'),
@@ -119,15 +129,26 @@ export function parseEnv(rawEnv = process.env) {
   if (isPlaceholderSecret(data.GOOGLE_CLIENT_SECRET)) placeholderKeys.push('GOOGLE_CLIENT_SECRET');
 
   if (data.NODE_ENV === 'production' && placeholderKeys.length > 0) {
-    const msg = `Placeholder credentials detected in production mode for: ${placeholderKeys.join(', ')}`;
-    if (data.STRICT_PRODUCTION_SECRETS) {
-      throw new EnvValidationError(msg, {
-        STRICT_PRODUCTION_SECRETS: ['Replace placeholder credentials before production deployment']
-      });
-    }
-    if (rawEnv === process.env) {
-      console.warn(`[env-warning] ${msg}`);
-    }
+    throw new EnvValidationError(
+      `Refusing insecure placeholder credentials in production mode for: ${placeholderKeys.join(', ')}`,
+      Object.fromEntries(
+        placeholderKeys.map((key) => [
+          key,
+          ['Placeholder or default credentials are forbidden when NODE_ENV=production']
+        ])
+      )
+    );
+  }
+
+  if (
+    data.NODE_ENV === 'production' &&
+    data.JWT_SECRET &&
+    data.JWT_SECRET.length < 32
+  ) {
+    throw new EnvValidationError(
+      'Production JWT_SECRET must be at least 32 characters long',
+      { JWT_SECRET: ['JWT_SECRET must be at least 32 characters when NODE_ENV=production'] }
+    );
   }
 
   const accessExpiresIn = data.JWT_ACCESS_EXPIRES_IN || data.JWT_EXPIRES_IN || '15m';
@@ -143,6 +164,7 @@ export function parseEnv(rawEnv = process.env) {
     intelligenceServiceUrl: data.INTELLIGENCE_SERVICE_URL,
     intelligenceRequestTimeoutMs: data.INTELLIGENCE_REQUEST_TIMEOUT_MS,
     logLevel: data.LOG_LEVEL,
+    trustProxy: data.TRUST_PROXY,
     strictProductionSecrets: data.STRICT_PRODUCTION_SECRETS,
     jwt: {
       configured: Boolean(data.JWT_SECRET),
