@@ -2,6 +2,18 @@
 
 All notable changes to **NEXUS LMIS** are documented in this file.
 
+## [0.6.0] - Day 6: API Gateway Authentication, Authorization, JWT & Google OAuth 2.0
+
+### Added
+- Production-oriented authentication architecture under `backend/api-gateway/src/`: `controllers/authController.js`, `routes/authRoutes.js`, `services/authService.js`, `services/tokenService.js`, `services/googleAuthService.js`, `repositories/userRepository.js`, `repositories/refreshTokenRepository.js`, `schemas/authSchemas.js`, `constants/rbac.js`, `config/google.js`, `config/mongo.js`, `db/authSchemas.js`, and `db/authMigration.js`.
+- Authentication endpoints: `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/google`, `POST /api/auth/refresh`, `POST /api/auth/logout`, and `GET /api/auth/me`, with isolated non-production RBAC verification probes under `/api/auth/rbac/*`.
+- Bcryptjs password hashing, short-lived PII-free HS256 JWT access tokens (`issuer`/`audience`/`exp`), CSPRNG refresh tokens stored strictly as SHA-256 hashes in `refresh_tokens` with atomic rotation, token-family reuse revocation, and `HttpOnly; SameSite=Strict` cookie transport.
+- Backend Google OAuth 2.0 ID-token verification (`google-auth-library` `OAuth2Client`) checking signature, `GOOGLE_CLIENT_ID` audience, issuer, expiration, and `email_verified === true`, with safe account creation/linking (never overwriting passwords or elevating privileges).
+- RBAC roles (`admin`, `planner`, `analyst`, `training_provider`) and reusable `authenticate` / `authorize` middleware plus brute-force rate limiting (`express-rate-limit`).
+- MongoDB `users` and `refresh_tokens` collections with strict `$jsonSchema` validators, 9 custom indexes (unique email, unique partial `googleSub`, unique `tokenHash`, TTL `expiresAt`), idempotent/reversible migrations (`db:migrate:auth`, `db:migrate:auth:rollback`, `db:audit:auth`), and `ADR-012`.
+- 16 automated auth, RBAC, concurrency, CSRF/proxy, Google OAuth, and MongoDB auth-migration tests plus hardened env checks (`25/25` gateway tests, `37/37` ingestion, `9/9` intelligence, `2/2` frontend; `73/73` total workspace tests) and updated `docs/api-documentation.md`, `docs/database-design.md`, `docs/development-roadmap.md`, and `README.md`.
+- Security review hardening: omitted raw `refreshToken` from JSON response bodies (strict `HttpOnly` cookie outbound), added post-insert family-compromise fence and `expiresAt` atomic guard to `rotateToken`, enforced `emailVerified` pre-takeover guard on Google email linking, added `TRUST_PROXY` control (`false` default) and `/logout` rate limit, and unconditionally refused placeholder/weak secrets when `NODE_ENV=production`.
+
 ## [0.5.0] - Day 5: Development Environment Setup, Infrastructure Readiness & Polyglot Strategy
 
 ### Added

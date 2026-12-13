@@ -26,4 +26,16 @@ describe('Ingestion Service Environment Configuration & Validation', () => {
         !err.message.includes(leakedPwd)
     );
   });
+
+  it('unconditionally refuses placeholder credentials in production even if STRICT_PRODUCTION_SECRETS=false', () => {
+    assert.throws(
+      () =>
+        parseEnv({
+          NODE_ENV: 'production',
+          STRICT_PRODUCTION_SECRETS: 'false',
+          MONGODB_URI: 'mongodb://nexus_admin:change_me_mongo_password@mongodb:27017/nexus_lmis'
+        }),
+      (err) => err instanceof EnvValidationError && Boolean(err.fieldErrors.MONGODB_URI)
+    );
+  });
 });

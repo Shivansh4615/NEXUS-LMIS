@@ -50,13 +50,23 @@ All **14 canonical collections** (10 core ingestion/taxonomy collections from Da
 ### `system_metadata` (Managed via `SystemMetadataRepository` & Day 4 Migrations)
 Tracks dataset ingestion timestamps, schema migration markers (`schema_migration_day_04`), model version metadata, and system execution markers (`key`, `value`, `updatedAt`) using pooled singleton connections in [mongo.js](file:///d:/NEXUS%20LMIS/backend/intelligence-service/src/config/mongo.js) and validated accessors in [systemMetadataRepository.js](file:///d:/NEXUS%20LMIS/backend/intelligence-service/src/repositories/systemMetadataRepository.js).
 
-## 4. Planned Collections (Upcoming Phases)
+## 4. Authentication & Refresh Token Collections (Day 6 Implemented in `backend/api-gateway`)
 
-- `users`: Planner accounts, hashed credentials, roles (`MSDE_ADMIN`, `NCVET_ANALYST`, `STATE_PLANNER`, `DISTRICT_PLANNER`), state/district scope.
+Defined in [authSchemas.js](../backend/api-gateway/src/db/authSchemas.js) and managed via idempotent/reversible migrations in [authMigration.js](../backend/api-gateway/src/db/authMigration.js) (`npm run --prefix backend/api-gateway db:migrate:auth`):
+
+| Collection | Primary Identifier | Key Fields | Indexes (`uniq_*` / partial / TTL) |
+| :--- | :--- | :--- | :--- |
+| **`users`** | `userId` | `email` (lowercased), `name`, `passwordHash` (bcrypt or `null` for Google-only), `role` (`admin` \| `planner` \| `analyst` \| `training_provider`), `authProviders[]`, `googleSub` (nullable), `emailVerified`, `isActive`, `lastLoginAt`, `createdAt`, `updatedAt` | `uniq_user_id` (`{ userId: 1 }` unique), `uniq_user_email` (`{ email: 1 }` unique), `uniq_user_google_sub_partial` (`{ googleSub: 1 }` unique partial `$type: 'string'`), `idx_user_role_active` (`{ role: 1, isActive: 1 }`) |
+| **`refresh_tokens`** | `tokenId` | `tokenFamilyId`, `userId`, `tokenHash` (SHA-256 hex digest only — never raw tokens), `expiresAt`, `createdAt`, `revokedAt` (nullable), `revokedReason` (nullable), `replacedByTokenId` (nullable), `userAgent`, `ipAddress` | `uniq_refresh_token_id` (`{ tokenId: 1 }` unique), `uniq_refresh_token_hash` (`{ tokenHash: 1 }` unique), `idx_refresh_user_active` (`{ userId: 1, revokedAt: 1, expiresAt: -1 }`), `idx_refresh_family_revoked` (`{ tokenFamilyId: 1, revokedAt: 1 }`), `idx_refresh_expires_ttl` (`{ expiresAt: 1 }`, `expireAfterSeconds: 0`) |
+
+- Strict MongoDB `$jsonSchema` validators (`validationLevel: 'strict'`, `validationAction: 'error'`) enforce `^[a-f0-9]{64}$` SHA-256 hashes on `refresh_tokens`, role enums, nullable types, and automatic TTL expiration cleanup (`expireAfterSeconds: 0`).
+
+## 5. Planned Collections (Upcoming Phases)
+
 - `forecasts`: Generated future demand projections, confidence intervals, model metadata.
 - `recommendations`: Ranked seat expansion/reduction recommendations with severity scores and rationale.
 
-## 5. Redis Keyspace Plan (Upcoming Caching Phase)
+## 6. Redis Keyspace Plan (Upcoming Caching Phase)
 
 Configured with `maxmemory 256mb` and `allkeys-lru` eviction in `infrastructure/redis/redis.conf`:
 - `lmis:dash:{scope}:{hash}` — Cached national/state/district dashboard summaries (configurable TTL).

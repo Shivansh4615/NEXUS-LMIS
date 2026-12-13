@@ -27,12 +27,12 @@ describe('Intelligence Service Environment Configuration & Validation', () => {
     );
   });
 
-  it('rejects placeholder credentials when STRICT_PRODUCTION_SECRETS=true', () => {
+  it('unconditionally refuses placeholder credentials in production even if STRICT_PRODUCTION_SECRETS=false', () => {
     assert.throws(
       () =>
         parseEnv({
           NODE_ENV: 'production',
-          STRICT_PRODUCTION_SECRETS: 'true',
+          STRICT_PRODUCTION_SECRETS: 'false',
           MONGODB_URI: 'mongodb://nexus_admin:change_me_mongo_password@mongodb:27017/nexus_lmis'
         }),
       (err) => err instanceof EnvValidationError && Boolean(err.fieldErrors.MONGODB_URI)
