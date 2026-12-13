@@ -28,7 +28,7 @@ const intelligenceEnvSchema = z.object({
   STRICT_PRODUCTION_SECRETS: z
     .enum(['true', 'false'])
     .optional()
-    .default('false')
+    .default('true')
     .transform((v) => v === 'true'),
   INTELLIGENCE_SERVICE_PORT: z.coerce.number().int().min(1).max(65535).default(8081),
   MONGODB_URI: z
@@ -67,15 +67,12 @@ export function parseEnv(rawEnv = process.env) {
 
   const mongodbUri = data.MONGODB_URI || LOCAL_DEV_MONGO_URI;
   if (data.NODE_ENV === 'production' && PLACEHOLDER_PATTERN.test(mongodbUri)) {
-    const msg = 'Placeholder MongoDB credentials detected in production mode (MONGODB_URI)';
-    if (data.STRICT_PRODUCTION_SECRETS) {
-      throw new EnvValidationError(msg, {
-        MONGODB_URI: ['Replace placeholder MongoDB credentials before production deployment']
-      });
-    }
-    if (rawEnv === process.env) {
-      console.warn(`[env-warning] ${msg}`);
-    }
+    throw new EnvValidationError(
+      'Refusing insecure placeholder MongoDB credentials in production mode (MONGODB_URI)',
+      {
+        MONGODB_URI: ['Replace placeholder MongoDB credentials when NODE_ENV=production']
+      }
+    );
   }
 
   return {

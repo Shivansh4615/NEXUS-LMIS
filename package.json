@@ -18,6 +18,8 @@
     "db:init": "npm --prefix backend/ingestion-service run db:init",
     "db:migrate": "npm --prefix backend/ingestion-service run db:migrate",
     "db:audit": "npm --prefix backend/ingestion-service run db:audit",
+    "db:migrate:auth": "npm --prefix backend/api-gateway run db:migrate:auth",
+    "db:audit:auth": "npm --prefix backend/api-gateway run db:audit:auth",
     "compose:validate": "docker compose config -q",
     "compose:up": "docker compose up -d --wait",
     "compose:up:dev": "docker compose -f docker-compose.yml -f infrastructure/docker/docker-compose.dev.yml up -d --wait",
