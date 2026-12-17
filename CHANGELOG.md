@@ -2,6 +2,16 @@
 
 All notable changes to **NEXUS LMIS** are documented in this file.
 
+## [0.7.0] - Day 7: Apache Kafka Event-Driven Ingestion, Idempotency & DLQ
+
+### Added
+- Versioned Zod Kafka event contracts (`eventVersion: 1`) for `ingestion.requested`, `ingestion.processing`, `ingestion.completed`, `ingestion.failed`, and `ingestion.dlq` in `data/schemas/kafkaEventsSchema.js`, strictly banning raw CSV blobs, PII, path traversal (`..`), and unsupported event versions.
+- Kafka KRaft topic topology (`ensureKafkaTopics`), approved file-reference path resolver (`resolveApprovedFileReference`), bounded exponential-backoff + jitter retry policy (`executeWithRetry`), metrics tracker (`IngestionMetricsTracker`), `KafkaProducerService`, `KafkaIngestionConsumer`, and sanitized DLQ / operator replay tooling (`replayDlq.js`) under `backend/ingestion-service/src/kafka/`.
+- MongoDB `event_processing_records` collection with strict `$jsonSchema` validator, 4 indexes (`uniq_event_id`, `idx_evt_ingestion_status`, `idx_evt_status_received`, `idx_evt_correlation`), atomic lease claiming & crash-recovery repository (`MongoEventProcessingRepository`), and reversible migration CLI (`db:migrate:events`, `db:migrate:events:rollback`, `db:audit:events`).
+- Protected API Gateway Kafka endpoints (`POST /api/ingestion/requests` with `202` queued semantics & RBAC `admin`/`planner`/`training_provider`, `GET /api/ingestion/events/:eventId`, and `GET /api/ingestion/health`), deep Kafka health reporting in `GET /api/health?deep=true`, and graceful Kafka producer shutdown in `backend/api-gateway`.
+- Kafka dual-listener (`PLAINTEXT://kafka:9092` internal, `EXTERNAL://127.0.0.1:29092` local dev via `infrastructure/docker/docker-compose.dev.yml`) configuration preserving the 6-container stack and volumes.
+- 17 new unit tests (`90/90` total offline unit tests: `49/49` ingestion, `9/9` intelligence, `30/30` api-gateway, `2/2` frontend), live Kafka + MongoDB end-to-end integration test (`test:integration:ingestion`), `docs/kafka-ingestion.md`, and `ADR-013`.
+
 ## [0.6.0] - Day 6: API Gateway Authentication, Authorization, JWT & Google OAuth 2.0
 
 ### Added

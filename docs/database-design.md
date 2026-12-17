@@ -61,12 +61,22 @@ Defined in [authSchemas.js](../backend/api-gateway/src/db/authSchemas.js) and ma
 
 - Strict MongoDB `$jsonSchema` validators (`validationLevel: 'strict'`, `validationAction: 'error'`) enforce `^[a-f0-9]{64}$` SHA-256 hashes on `refresh_tokens`, role enums, nullable types, and automatic TTL expiration cleanup (`expireAfterSeconds: 0`).
 
-## 5. Planned Collections (Upcoming Phases)
+## 5. Event Processing & Idempotency Tracking Collection (Day 7 Implemented in `backend/ingestion-service`)
+
+Defined in [eventProcessingSchema.js](../backend/ingestion-service/src/db/eventProcessingSchema.js) and managed via additive, reversible migrations in [eventMigration.js](../backend/ingestion-service/src/db/eventMigration.js) (`npm run db:migrate:events`, `npm run db:migrate:events:rollback`, `npm run db:audit:events`) without modifying Day 4's 14 collections or Day 6's 2 auth collections:
+
+| Collection | Primary Identifier | Key Fields | Indexes (`uniq_*` / compound) |
+| :--- | :--- | :--- | :--- |
+| **`event_processing_records`** | `eventId` | `ingestionId`, `datasetId`, `status` (`received` \| `processing` \| `completed` \| `failed` \| `dlq`), `attemptCount`, `receivedAt`, `processingStartedAt`, `processingLeaseExpiresAt`, `completedAt`, `failedAt`, `lastErrorCode`, `lastErrorMessage`, `dlqTopic`, `dlqPublishedAt`, `replayCount`, `correlationId`, `isSynthetic`, `resultSummary` | `uniq_event_id` (`{ eventId: 1 }` unique), `idx_evt_ingestion_status` (`{ ingestionId: 1, status: 1 }`), `idx_evt_status_received` (`{ status: 1, receivedAt: -1 }`), `idx_evt_correlation` (`{ correlationId: 1 }`) |
+
+- Strict MongoDB `$jsonSchema` validator (`validationLevel: 'strict'`, `validationAction: 'error'`) enforces atomic lease tracking, prevents duplicate processing of redelivered Kafka `eventId`s, and supports safe crash recovery and operator DLQ replay.
+
+## 6. Planned Collections (Upcoming Phases)
 
 - `forecasts`: Generated future demand projections, confidence intervals, model metadata.
 - `recommendations`: Ranked seat expansion/reduction recommendations with severity scores and rationale.
 
-## 6. Redis Keyspace Plan (Upcoming Caching Phase)
+## 7. Redis Keyspace Plan (Upcoming Caching Phase)
 
 Configured with `maxmemory 256mb` and `allkeys-lru` eviction in `infrastructure/redis/redis.conf`:
 - `lmis:dash:{scope}:{hash}` — Cached national/state/district dashboard summaries (configurable TTL).

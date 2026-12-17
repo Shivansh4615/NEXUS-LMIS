@@ -33,7 +33,7 @@ India's skilling ecosystem trains lakhs of candidates every year across ITIs, PM
 | **Data Cleaning & Normalisation** | Modular normalisers (state, district, sector, trade, salary, experience, dates), controlled pilot alias mapping, LGD/NCO/NSQF reference hooks (unverified `null` placeholders), quality reports, `data/processed/*_normalized.csv`, +4 reference/audit collections / +11 indexes (`docs/data-normalization.md`) | **Implemented (Day 3)** |
 | **MongoDB Hardening & Validation** | Strict `$jsonSchema` document validators across all 14 collections, `$type: 'string'` partial LGD/NCO indexes, explain-verified compound indexes (**51 custom indexes / 65 total**), pooled `MongoClient` lifecycle & reversible migrations (`docs/database-design.md`) | **Implemented (Day 4)** |
 | **Environment & Developer Readiness** | Root & per-service `.env.example` templates, strict non-leaking Zod env validation, Docker logging & 6-container health verification ([checkEnvironment.mjs](infrastructure/scripts/checkEnvironment.mjs)), root & service npm scripts, onboarding guide ([developer-setup.md](docs/developer-setup.md)) & polyglot language proposal ([language-strategy.md](docs/architecture/language-strategy.md)) | **Implemented (Day 5)** |
-| **Kafka Streaming** | Kafka producers/consumers, retry & DLT topic pipeline | Planned |
+| **Kafka Streaming** | Kafka KRaft topics (`requested`, `processing`, `completed`, `failed`, `dlq`), versioned v1 Zod contracts, RBAC-protected API Gateway producer (`POST /api/ingestion/requests`), idempotent consumer worker (`event_processing_records` lease + `dedupKey`), bounded retries & DLQ replay (`docs/kafka-ingestion.md`) | **Implemented (Day 7)** |
 | **Auth & RBAC** | `bcryptjs` local registration/login, Google OAuth 2.0 ID-token verification (`google-auth-library`), HS256 JWT access + SHA-256 rotating refresh tokens (`HttpOnly`), `users` & `refresh_tokens` MongoDB collections/indexes, RBAC (`admin`, `planner`, `analyst`, `training_provider`), targeted rate limiting (`docs/api-documentation.md`) | **Implemented (Day 6)** |
 | **Forecasting & Gap Engine** | Time-series demand forecasting, gap index, trade/district ranking, seat recommendations | Planned |
 | **Observability** | Prometheus metrics scraping & Grafana dashboards | Planned (config placeholders added) |
@@ -56,9 +56,9 @@ flowchart TB
 
     GW -->|Internal HTTP| INTEL["Node.js Intelligence Service\n(:8081 | Gap Engine, Forecasting, Ranking)"]
     GW -->|Cache & Rate Limit| REDIS[("Redis 7.4\n(:6379)")]
-    GW -->|Ingestion Events| KAFKA["Apache Kafka 3.8 KRaft\n(:9092 | Raw / Clean / DLT Topics)"]
+    GW -->|Ingestion Events| KAFKA["Apache Kafka 3.8 KRaft\n(:9092 | requested / completed / dlq Topics)"]
 
-    KAFKA --> ING["Ingestion Service\n(CSV + Zod + Mongo Idempotency | Kafka Planned)"]
+    KAFKA --> ING["Ingestion Service\n(Kafka Worker + CSV + Zod + Mongo Idempotency)"]
     ING --> MONGO[("MongoDB 7.0\n(:27017)")]
     INTEL --> MONGO
     GW --> MONGO
@@ -184,16 +184,17 @@ docker compose -f docker-compose.yml -f infrastructure/docker/docker-compose.dev
 ## 9. API Documentation Overview
 
 Currently implemented endpoints (`docs/api-documentation.md`):
-- `GET /api/health` (`api-gateway`, port `5000`) — Liveness check (`200 OK`; supports `?deep=true` to check `intelligence-service`).
+- `GET /api/health` (`api-gateway`, port `5000`) — Liveness check (`200 OK`; supports `?deep=true` to check `intelligence-service` & `kafka`).
 - `GET /api/ready` (`api-gateway`, port `5000`) — Readiness check (`200 OK` when downstream `intelligence-service` + MongoDB are ready; `503` otherwise).
 - `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/google`, `POST /api/auth/refresh`, `POST /api/auth/logout`, `GET /api/auth/me` — Day 6 JWT, refresh rotation, RBAC & Google OAuth authentication APIs.
+- `POST /api/ingestion/requests`, `GET /api/ingestion/events/:eventId`, `GET /api/ingestion/health` — Day 7 RBAC-protected Kafka ingestion request trigger, event status lookup, and Kafka broker health check.
 - `GET /internal/health` & `GET /internal/ready` (`intelligence-service`, port `8081`) — Internal service liveness & MongoDB readiness.
 
 Full API contracts and planned domain routes are tracked in [docs/api-documentation.md](docs/api-documentation.md).
 
 ## 10. Development Roadmap
 
-The project follows a structured 20-day engineering roadmap (**Days 1–6 completed**: foundation, data collection & schemas, normalisation & quality assurance, MongoDB data layer hardening, development environment & polyglot architecture planning, API Gateway authentication, RBAC & Google OAuth 2.0 backend; **Days 7–20 upcoming**: Kafka streaming, Redis caching, demand-supply gap & forecasting, recommendation engine, React dashboards, observability, and deployment). See [docs/development-roadmap.md](docs/development-roadmap.md) and [docs/architecture/language-strategy.md](docs/architecture/language-strategy.md).
+The project follows a structured 20-day engineering roadmap (**Days 1–7 completed**: foundation, data collection & schemas, normalisation & quality assurance, MongoDB data layer hardening, development environment & polyglot architecture planning, API Gateway authentication/RBAC/Google OAuth 2.0, and Kafka event-driven ingestion pipeline; **Days 8–20 upcoming**: Redis caching, domain analytical APIs, demand-supply gap & forecasting, recommendation engine, React dashboards, observability, and deployment). See [docs/development-roadmap.md](docs/development-roadmap.md) and [docs/architecture/language-strategy.md](docs/architecture/language-strategy.md).
 
 ## 11. Contribution Guidelines
 
