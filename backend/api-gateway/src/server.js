@@ -3,6 +3,7 @@ import { env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { closeMongoClient, getGatewayDb } from './config/mongo.js';
 import { applyDay6AuthMigration } from './db/authMigration.js';
+import { disconnectGatewayKafkaProducer } from './routes/index.js';
 
 const app = createApp();
 
@@ -32,6 +33,7 @@ const server = app.listen(env.port, () => {
 
 async function shutdown(signal) {
   logger.info('Shutdown signal received', { signal });
+  await disconnectGatewayKafkaProducer();
   await closeMongoClient();
   server.close(() => {
     logger.info('HTTP server closed cleanly');
