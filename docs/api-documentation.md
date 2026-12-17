@@ -132,14 +132,22 @@ All authentication endpoints are exposed through `api-gateway` (`/api/auth/*`) w
 
 ---
 
-## 4. Data Ingestion CLI & Library Contracts (Day 2 Implemented)
+## 4. Event-Driven Ingestion Endpoints (Day 7 Implemented on API Gateway)
 
-`backend/ingestion-service` exposes modular programmatic entry points (`ingestCsvContent`, `ingestCsvFile`, `ensureMongoCollectionsAndIndexes`) and CLI scripts (`npm run generate:sample`, `npm run ingest:sample`, `npm run db:init`) backed by `data/schemas/`. HTTP ingestion routes on `api-gateway` remain planned for upcoming phases.
+Protected via Day 6 JWT `authenticate` + RBAC `authorize` middleware and backed by Apache Kafka (`nexus.ingestion.requested`) and MongoDB (`event_processing_records`). See [kafka-ingestion.md](kafka-ingestion.md) for full event contracts, ordering, retry, and DLQ procedures.
+
+| Method & Path | Auth / RBAC | Request | Response | Key Errors |
+| :--- | :--- | :--- | :--- | :--- |
+| `POST /api/ingestion/requests` | `Bearer` + `admin`, `planner`, or `training_provider` | `{ datasetType, fileReference, sourceId?, isSynthetic?, correlationId?, provenance? }` (`.strict()`; no `..`, arbitrary paths, or user-chosen topics) | `202 Accepted`: `{ status: "accepted", data: { accepted: true, eventStatus: "published", processingStatus: "queued", topic, eventId, ingestionId, correlationId, partition, offset } }` | `400 VALIDATION_ERROR`, `401 AUTHENTICATION_REQUIRED`, `403 FORBIDDEN`, `503 KAFKA_BROKER_UNAVAILABLE` / `KAFKA_PUBLISH_FAILED` |
+| `GET /api/ingestion/events/:eventId` | `Bearer` + any valid role | Path param `:eventId` | `200 OK`: `event_processing_records` status (`received` \| `processing` \| `completed` \| `failed` \| `dlq`), `attemptCount`, `replayCount`, `resultSummary`, `lastErrorCode` | `400 VALIDATION_ERROR`, `401 AUTHENTICATION_REQUIRED`, `404 EVENT_NOT_FOUND` |
+| `GET /api/ingestion/health` | Public health endpoint | — | `200 OK` (or `503`) `{ status, service, dependencies: { kafka: { status, brokersCount, controllerId, topicsCount } }, timestamp }` | `503` when Kafka broker unreachable |
+
+- `GET /api/health?deep=true` also includes `dependencies.kafka` diagnostics alongside `intelligenceService`, without blocking `/api/ready` in offline setups where Kafka is optional.
+- `backend/ingestion-service` also exposes programmatic Kafka producer/consumer/DLQ replay modules and CLI tools (`npm run kafka:consumer`, `npm run kafka:dlq:list`, `npm run kafka:dlq:replay`).
 
 ## 5. Planned Endpoints (Upcoming Phases)
 
-- `POST /api/ingestion/jobs`, `POST /api/ingestion/training` — Event-driven ingestion triggers (Day 7)
-- `GET /api/analytics/national`, `GET /api/analytics/districts`, `GET /api/analytics/sectors` — Cached dashboard analytics
+- `GET /api/analytics/national`, `GET /api/analytics/districts`, `GET /api/analytics/sectors` — Cached dashboard analytics (Days 8–9)
 - `GET /api/forecasts` — District/trade/sector time-series forecasts
 - `GET /api/alerts/gaps` — Ranked oversupply/undersupply alerts
 - `GET /api/recommendations` — Training seat reallocation recommendations

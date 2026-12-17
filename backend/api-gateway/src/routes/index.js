@@ -2,9 +2,14 @@ import { Router } from 'express';
 import { env } from '../config/env.js';
 import { getGatewayDb } from '../config/mongo.js';
 import { createAuthController } from '../controllers/authController.js';
+import { createIngestionController } from '../controllers/ingestionController.js';
 import { applyDay6AuthMigration } from '../db/authMigration.js';
 import { createAuthenticateMiddleware } from '../middleware/authenticate.js';
 import { createAuthRateLimiter } from '../middleware/rateLimiter.js';
+import {
+  InMemoryIngestionStatusRepository,
+  MongoIngestionStatusRepository
+} from '../repositories/ingestionStatusRepository.js';
 import {
   InMemoryRefreshTokenRepository,
   MongoRefreshTokenRepository
@@ -12,9 +17,11 @@ import {
 import { InMemoryUserRepository, MongoUserRepository } from '../repositories/userRepository.js';
 import { AuthService } from '../services/authService.js';
 import { GoogleAuthService } from '../services/googleAuthService.js';
+import { IngestionProducerService } from '../services/ingestionProducerService.js';
 import { TokenService } from '../services/tokenService.js';
 import { createAuthRouter } from './authRoutes.js';
 import healthRoutes from './healthRoutes.js';
+import { createIngestionRouter } from './ingestionRoutes.js';
 
 let authInitPromise = null;
 
@@ -74,12 +81,46 @@ export function createDefaultAuthContext(overrides = {}) {
   };
 }
 
+let activeIngestionProducer = null;
+
+export async function disconnectGatewayKafkaProducer() {
+  if (activeIngestionProducer) {
+    await activeIngestionProducer.disconnect().catch(() => {});
+  }
+}
+
 export function createApiRouter(authOverrides = {}) {
   const router = Router();
   const authContext = createDefaultAuthContext(authOverrides);
+  const useMongo = Boolean(env.mongodbUri);
+
+  const ingestionProducerService =
+    authOverrides.ingestionProducerService || new IngestionProducerService();
+  if (!authOverrides.ingestionProducerService) {
+    activeIngestionProducer = ingestionProducerService;
+  }
+
+  const ingestionStatusRepository =
+    authOverrides.ingestionStatusRepository ||
+    (useMongo
+      ? new MongoIngestionStatusRepository(resolveInitializedGatewayDb)
+      : new InMemoryIngestionStatusRepository());
+
+  const ingestionController =
+    authOverrides.ingestionController ||
+    createIngestionController(ingestionProducerService, ingestionStatusRepository, {
+      probeKafka: authOverrides.probeKafka
+    });
 
   router.use('/', healthRoutes);
   router.use('/auth', createAuthRouter(authContext));
+  router.use(
+    '/ingestion',
+    createIngestionRouter({
+      authenticate: authContext.authenticate,
+      ingestionController
+    })
+  );
 
   return router;
 }

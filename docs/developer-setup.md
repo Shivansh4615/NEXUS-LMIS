@@ -89,7 +89,7 @@ Default mode isolates `mongodb`, `redis`, `kafka`, and `intelligence-service` on
 npm run compose:up
 ```
 
-If you need direct host access on `127.0.0.1` (`27017`, `6379`, `9092`, `8081`) for local scripts or database tools:
+If you need direct host access on `127.0.0.1` (`27017` MongoDB, `6379` Redis, `29092` Kafka external listener, `8081` Intelligence) for local scripts, workers, or integration tests:
 ```powershell
 npm run compose:up:dev
 ```
@@ -183,6 +183,12 @@ npm run db:migrate
 
 # Reversibly clear validators and drop Day 4 compound index additions (if needed)
 npm run --prefix backend/ingestion-service db:migrate:rollback
+
+# Apply/audit Day 7 event_processing_records migration & Kafka DLQ tooling
+npm run db:migrate:events
+npm run db:audit:events
+npm run kafka:consumer            # Start local Kafka ingestion worker (requires compose:up:dev)
+npm run test:integration:ingestion # Run live Kafka + MongoDB integration suite
 ```
 
 If running against internal `nexus-mongodb` without host port `27017` exposed:
@@ -202,7 +208,8 @@ npm run health:check
 ```
 
 Or probe endpoints manually:
-- **API Gateway Liveness:** `GET http://localhost:5000/api/health?deep=true` (`200 OK`)
+- **API Gateway Liveness:** `GET http://localhost:5000/api/health?deep=true` (`200 OK`, includes `intelligenceService` and `kafka`)
+- **API Gateway Kafka Health:** `GET http://localhost:5000/api/ingestion/health` (`200 OK` when Kafka broker reachable; `503` otherwise)
 - **API Gateway Readiness:** `GET http://localhost:5000/api/ready` (`200 OK` when `intelligence-service` + `mongodb` are up; `503` otherwise)
 - **Frontend:** `http://localhost:3000/` (`200 OK`)
 - **MongoDB Ping:**

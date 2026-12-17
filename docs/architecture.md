@@ -63,6 +63,14 @@ Because Node.js executes JavaScript on a single event loop, CPU-intensive analyt
 - **Data Transfer & Backpressure:** Pass lean numeric arrays/plain JSON (or `Float64Array` buffers for large historical series) via structured clone/transferables, enforce per-job execution timeouts, and queue excess batch jobs with bounded concurrency to prevent OOM crashes.
 - **Implementation Schedule:** Worker pool scaffolding and forecasting algorithms are scheduled for **Phase 3 (Days 10–13)** and are intentionally not implemented prematurely on Day 1.
 
-## 6. Polyglot Language Strategy (Planned Evaluation at Day 10)
+## 6. Event-Driven Ingestion Architecture (Day 7)
+
+NEXUS LMIS decouples dataset submission from CSV validation and MongoDB persistence using **Apache Kafka 3.8.1 (KRaft)**:
+
+- **API Gateway (`POST /api/ingestion/requests`, `GET /api/ingestion/events/:eventId`, `GET /api/ingestion/health`):** Authenticates & RBAC-authorizes (`admin`, `planner`, `training_provider`) approved dataset references (no arbitrary path or topic selection), publishes `eventVersion: 1` `ingestion.requested` events via `KafkaJS`, and distinguishes `eventStatus: "published"` (`202`) from downstream processing.
+- **Ingestion Service Consumer Worker (`backend/ingestion-service`):** Subscribes to `nexus.ingestion.requested` in consumer group `nexus-ingestion-workers` (`autoCommit: false`), enforces atomic lease claims in MongoDB `event_processing_records`, invokes existing CSV parsing, quality checks, and `dedupKey` `$setOnInsert` persistence, retries transient faults with bounded exponential backoff + jitter, and quarantines permanent/exhausted messages into `nexus.ingestion.dlq`.
+- See [kafka-ingestion.md](kafka-ingestion.md) and **ADR-013** in [decision-log.md](decision-log.md).
+
+## 7. Polyglot Language Strategy (Planned Evaluation at Day 10)
 
 NEXUS LMIS retains **JavaScript / Node.js** across Frontend, API Gateway, Ingestion Service, and Intelligence Service, while documenting an architectural proposal ([docs/architecture/language-strategy.md](docs/architecture/language-strategy.md) and **ADR-011**) for evaluating a separate Python microservice strictly for advanced statistical forecasting and ML around Day 10.

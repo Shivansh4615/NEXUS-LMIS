@@ -79,7 +79,16 @@ const gatewayEnvSchema = z.object({
     })
     .optional(),
   KAFKA_BROKERS: z.string().trim().min(1).default('localhost:9092'),
-  KAFKA_CLIENT_ID: z.string().trim().min(1).default('nexus-lmis')
+  KAFKA_CLIENT_ID: z.string().trim().min(1).default('nexus-lmis'),
+  KAFKA_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(500).max(60000).default(5000),
+  KAFKA_SSL: z
+    .enum(['true', 'false'])
+    .optional()
+    .default('false')
+    .transform((v) => v === 'true'),
+  KAFKA_SASL_MECHANISM: z.enum(['plain', 'scram-sha-256', 'scram-sha-512']).optional(),
+  KAFKA_SASL_USERNAME: z.string().trim().min(1).optional(),
+  KAFKA_SASL_PASSWORD: z.string().trim().min(1).optional()
 });
 
 /**
@@ -127,6 +136,7 @@ export function parseEnv(rawEnv = process.env) {
   if (isPlaceholderSecret(data.MONGODB_URI)) placeholderKeys.push('MONGODB_URI');
   if (isPlaceholderSecret(data.REDIS_URL)) placeholderKeys.push('REDIS_URL');
   if (isPlaceholderSecret(data.GOOGLE_CLIENT_SECRET)) placeholderKeys.push('GOOGLE_CLIENT_SECRET');
+  if (isPlaceholderSecret(data.KAFKA_SASL_PASSWORD)) placeholderKeys.push('KAFKA_SASL_PASSWORD');
 
   if (data.NODE_ENV === 'production' && placeholderKeys.length > 0) {
     throw new EnvValidationError(
@@ -193,7 +203,12 @@ export function parseEnv(rawEnv = process.env) {
     redisUrl: data.REDIS_URL || null,
     kafka: {
       brokers: data.KAFKA_BROKERS.split(',').map((b) => b.trim()).filter(Boolean),
-      clientId: data.KAFKA_CLIENT_ID
+      clientId: data.KAFKA_CLIENT_ID,
+      requestTimeoutMs: data.KAFKA_REQUEST_TIMEOUT_MS,
+      ssl: data.KAFKA_SSL,
+      saslMechanism: data.KAFKA_SASL_MECHANISM || null,
+      saslUsername: data.KAFKA_SASL_USERNAME || null,
+      saslPassword: data.KAFKA_SASL_PASSWORD || null
     },
     rateLimit: {
       windowMs: data.RATE_LIMIT_WINDOW_MS,

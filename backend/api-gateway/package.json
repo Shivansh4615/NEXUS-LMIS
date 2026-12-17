@@ -8,8 +8,9 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node --test tests/**/*.test.js",
-    "lint": "node --check src/server.js src/app.js src/config/env.js src/config/mongo.js src/services/healthService.js src/services/authService.js src/db/authMigration.js",
+    "test": "node --test tests/*.test.js",
+    "test:integration": "node --test tests/integration/*.test.js",
+    "lint": "node --check src/server.js src/app.js src/config/env.js src/config/mongo.js src/config/kafka.js src/services/healthService.js src/services/authService.js src/services/ingestionProducerService.js src/db/authMigration.js",
     "db:migrate:auth": "node src/scripts/migrateAuthDb.js",
     "db:migrate:auth:rollback": "node src/scripts/migrateAuthDb.js --rollback",
     "db:audit:auth": "node src/scripts/migrateAuthDb.js --audit",
@@ -25,6 +26,7 @@
     "google-auth-library": "^9.15.1",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.3",
+    "kafkajs": "^2.2.4",
     "mongodb": "^6.22.0",
     "zod": "^3.24.1"
   },

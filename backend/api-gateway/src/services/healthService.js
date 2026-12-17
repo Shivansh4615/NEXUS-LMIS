@@ -1,4 +1,5 @@
 import { env } from '../config/env.js';
+import { probeGatewayKafkaHealth } from '../config/kafka.js';
 
 async function probeIntelligenceEndpoint(path) {
   const controller = new AbortController();
@@ -32,7 +33,10 @@ async function probeIntelligenceEndpoint(path) {
 /**
  * Process liveness status (always reflects whether API Gateway itself is running).
  */
-export async function getGatewayHealth({ deep = false } = {}) {
+export async function getGatewayHealth({
+  deep = false,
+  kafkaProbe = () => probeGatewayKafkaHealth()
+} = {}) {
   const baseHealth = {
     status: 'ok',
     check: 'liveness',
@@ -47,12 +51,16 @@ export async function getGatewayHealth({ deep = false } = {}) {
     return baseHealth;
   }
 
-  const intelligenceLiveness = await probeIntelligenceEndpoint('/internal/health');
+  const [intelligenceLiveness, kafkaHealth] = await Promise.all([
+    probeIntelligenceEndpoint('/internal/health'),
+    kafkaProbe()
+  ]);
 
   return {
     ...baseHealth,
     dependencies: {
-      intelligenceService: intelligenceLiveness
+      intelligenceService: intelligenceLiveness,
+      kafka: kafkaHealth
     }
   };
 }
