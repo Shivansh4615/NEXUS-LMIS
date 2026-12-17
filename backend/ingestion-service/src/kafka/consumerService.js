@@ -1,0 +1,464 @@
+import crypto from 'node:crypto';
+import {
+  IngestionRequestedEventSchema,
+  KAFKA_EVENT_TYPES,
+  SUPPORTED_KAFKA_EVENT_VERSION,
+  parseVersionedKafkaEvent
+} from '../../../../data/schemas/index.js';
+import { env } from '../config/env.js';
+import { logger } from '../config/logger.js';
+import { ingestCsvFile } from '../services/ingestionService.js';
+import { publishToDlq } from './dlqService.js';
+import { resolveApprovedFileReference } from './fileReferenceResolver.js';
+import { createKafkaClient } from './kafkaClient.js';
+import { IngestionMetricsTracker } from './metrics.js';
+import { KafkaProducerService } from './producerService.js';
+import {
+  PermanentIngestionError,
+  TransientIngestionError,
+  classifyProcessingError,
+  executeWithRetry
+} from './retryPolicy.js';
+import { KAFKA_TOPICS } from './topics.js';
+
+function tryParseRawObject(rawText) {
+  try {
+    const parsed = JSON.parse(rawText);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? parsed
+      : { rawPreview: String(rawText).slice(0, 120) };
+  } catch {
+    return { rawMalformedJson: true, previewLength: String(rawText || '').length };
+  }
+}
+
+/**
+ * Reliable, idempotent Kafka ingestion consumer handling contract verification,
+ * atomic MongoDB lease claiming, bounded retries, DLQ publication, and graceful shutdown.
+ */
+export class KafkaIngestionConsumer {
+  constructor({
+    kafkaClient,
+    consumer,
+    producerService,
+    ingestionRepository,
+    eventRepository,
+    taxonomy,
+    dataRoot,
+    consumerGroup = env.kafka.consumerGroup,
+    maxRetries = env.kafka.maxRetries,
+    retryBaseDelayMs = env.kafka.retryBaseDelayMs,
+    retryMaxDelayMs = env.kafka.retryMaxDelayMs,
+    processingLeaseMs = env.kafka.processingLeaseMs,
+    ingestFileFn = ingestCsvFile,
+    resolveFileFn = resolveApprovedFileReference,
+    sleepFn,
+    randomFn,
+    metrics,
+    log = logger
+  }) {
+    if (!ingestionRepository) {
+      throw new TypeError('KafkaIngestionConsumer requires ingestionRepository');
+    }
+    if (!eventRepository) {
+      throw new TypeError('KafkaIngestionConsumer requires eventRepository');
+    }
+
+    this.kafkaClient = kafkaClient || (!consumer ? createKafkaClient() : null);
+    this.consumer =
+      consumer ||
+      this.kafkaClient.consumer({
+        groupId: consumerGroup,
+        allowAutoTopicCreation: false
+      });
+    this.metrics = metrics || new IngestionMetricsTracker();
+    this.producerService =
+      producerService ||
+      new KafkaProducerService({
+        kafkaClient: this.kafkaClient,
+        metrics: this.metrics,
+        log
+      });
+    this.ingestionRepository = ingestionRepository;
+    this.eventRepository = eventRepository;
+    this.taxonomy = taxonomy;
+    this.dataRoot = dataRoot;
+    this.consumerGroup = consumerGroup;
+    this.maxRetries = maxRetries;
+    this.retryBaseDelayMs = retryBaseDelayMs;
+    this.retryMaxDelayMs = retryMaxDelayMs;
+    this.processingLeaseMs = processingLeaseMs;
+    this.ingestFileFn = ingestFileFn;
+    this.resolveFileFn = resolveFileFn;
+    this.sleepFn = sleepFn;
+    this.randomFn = randomFn;
+    this.log = log;
+    this.running = false;
+    this.shuttingDown = false;
+  }
+
+  async start() {
+    if (this.running) return;
+    this.shuttingDown = false;
+    await this.producerService.connect();
+    await this.consumer.connect();
+    await this.consumer.subscribe({
+      topic: KAFKA_TOPICS.REQUESTED,
+      fromBeginning: false
+    });
+
+    this.running = true;
+    this.log.info('Kafka ingestion consumer started', {
+      topic: KAFKA_TOPICS.REQUESTED,
+      consumerGroup: this.consumerGroup
+    });
+
+    await this.consumer.run({
+      autoCommit: false,
+      eachMessage: async ({ topic, partition, message, heartbeat }) => {
+        const result = await this.processMessage({ topic, partition, message, heartbeat });
+        if (result.shouldCommitOffset) {
+          const nextOffset = String(BigInt(message.offset) + 1n);
+          await this.consumer.commitOffsets([{ topic, partition, offset: nextOffset }]);
+        }
+      }
+    });
+  }
+
+  async stop() {
+    if (!this.running && !this.shuttingDown) return;
+    this.shuttingDown = true;
+    this.running = false;
+    await this.consumer.stop?.().catch(() => {});
+    await this.consumer.disconnect().catch((err) => {
+      this.log.warn('Kafka consumer disconnect warning', { reason: err.message });
+    });
+    await this.producerService.disconnect();
+    this.log.info('Kafka ingestion consumer stopped cleanly', {
+      metrics: this.metrics.snapshot()
+    });
+  }
+
+  async _publishStatusEvent(topic, event, key) {
+    try {
+      await this.producerService.publishEvent({ topic, event, key });
+    } catch (err) {
+      this.log.warn('Failed to publish diagnostic status event', {
+        topic,
+        eventId: event?.eventId,
+        reason: err.message
+      });
+    }
+  }
+
+  /**
+   * Processes one Kafka message cleanly and returns outcome + whether offset should commit.
+   */
+  async processMessage({ topic = KAFKA_TOPICS.REQUESTED, partition = 0, message, heartbeat }) {
+    const startMs = Date.now();
+    this.metrics.recordConsumed();
+
+    const offset = String(message?.offset ?? '0');
+    const rawValue = Buffer.isBuffer(message?.value)
+      ? message.value.toString('utf8')
+      : String(message?.value ?? '');
+
+    let validatedEvent;
+    try {
+      validatedEvent = parseVersionedKafkaEvent(IngestionRequestedEventSchema, rawValue);
+    } catch (validationErr) {
+      const classified = classifyProcessingError(validationErr);
+      const rawPreview = tryParseRawObject(rawValue);
+      const fallbackEventId =
+        typeof rawPreview?.eventId === 'string' && rawPreview.eventId.trim()
+          ? rawPreview.eventId.trim()
+          : `MALFORMED-${topic}-${partition}-${offset}`;
+
+      this.metrics.recordFailure();
+
+      await this._publishStatusEvent(
+        KAFKA_TOPICS.FAILED,
+        {
+          eventId: crypto.randomUUID(),
+          eventType: KAFKA_EVENT_TYPES.FAILED,
+          eventVersion: SUPPORTED_KAFKA_EVENT_VERSION,
+          eventTimestamp: new Date().toISOString(),
+          sourceEventId: fallbackEventId,
+          ingestionId: rawPreview?.ingestionId || `ING-INVALID-${partition}-${offset}`,
+          datasetType: String(rawPreview?.datasetType || 'unknown'),
+          failureCode: classified.code,
+          failureReason: classified.message,
+          retryable: false,
+          attemptCount: 1,
+          isSynthetic: typeof rawPreview?.isSynthetic === 'boolean' ? rawPreview.isSynthetic : true,
+          correlationId: String(rawPreview?.correlationId || `CORR-INVALID-${offset}`)
+        },
+        rawPreview?.ingestionId || fallbackEventId
+      );
+
+      await publishToDlq({
+        producerService: this.producerService,
+        metrics: this.metrics,
+        originalTopic: topic,
+        originalPartition: partition,
+        originalOffset: offset,
+        parsedOrRawEvent: { ...rawPreview, eventId: fallbackEventId },
+        failureCode: classified.code,
+        failureReason: classified.message,
+        attemptCount: 0
+      });
+
+      await this.eventRepository.markDeadLettered({
+        eventId: fallbackEventId,
+        ingestionId: rawPreview?.ingestionId || `ING-INVALID-${partition}-${offset}`,
+        datasetId: String(rawPreview?.datasetType || 'unknown'),
+        correlationId: String(rawPreview?.correlationId || `CORR-INVALID-${offset}`),
+        isSynthetic: typeof rawPreview?.isSynthetic === 'boolean' ? rawPreview.isSynthetic : true,
+        errorCode: classified.code,
+        errorMessage: classified.message,
+        dlqTopic: KAFKA_TOPICS.DLQ,
+        attemptCount: 0
+      });
+
+      this.log.error('Routed invalid Kafka ingestion event straight to DLQ', {
+        topic,
+        partition,
+        offset,
+        eventId: fallbackEventId,
+        failureCode: classified.code
+      });
+
+      return { status: 'dlq', shouldCommitOffset: true, failureCode: classified.code };
+    }
+
+    const traceMeta = {
+      eventId: validatedEvent.eventId,
+      ingestionId: validatedEvent.ingestionId,
+      correlationId: validatedEvent.correlationId,
+      topic,
+      partition,
+      offset
+    };
+
+    try {
+      const { value: runResult, attemptCount } = await executeWithRetry(
+        async (attempt) => {
+          if (typeof heartbeat === 'function') {
+            await heartbeat().catch(() => {});
+          }
+
+          const claim = await this.eventRepository.claimEvent({
+            eventId: validatedEvent.eventId,
+            ingestionId: validatedEvent.ingestionId,
+            datasetId: validatedEvent.datasetId,
+            correlationId: validatedEvent.correlationId,
+            isSynthetic: validatedEvent.isSynthetic,
+            leaseMs: this.processingLeaseMs
+          });
+
+          if (claim.outcome === 'already_completed') {
+            this.metrics.recordDuplicateSkipped();
+            this.log.info('Skipped already-completed Kafka ingestion event (idempotent)', traceMeta);
+            return { duplicateSkipped: true, record: claim.record };
+          }
+
+          if (claim.outcome === 'already_dlq') {
+            this.metrics.recordDuplicateSkipped();
+            this.log.info('Skipped previously dead-lettered Kafka ingestion event', traceMeta);
+            return { alreadyDlq: true, record: claim.record };
+          }
+
+          if (claim.outcome === 'in_progress') {
+            throw new TransientIngestionError(
+              'EVENT_IN_PROGRESS',
+              `Event ${validatedEvent.eventId} currently held by an active worker lease`
+            );
+          }
+
+          await this._publishStatusEvent(
+            KAFKA_TOPICS.PROCESSING,
+            {
+              eventId: crypto.randomUUID(),
+              eventType: KAFKA_EVENT_TYPES.PROCESSING,
+              eventVersion: SUPPORTED_KAFKA_EVENT_VERSION,
+              eventTimestamp: new Date().toISOString(),
+              sourceEventId: validatedEvent.eventId,
+              ingestionId: validatedEvent.ingestionId,
+              datasetType: validatedEvent.datasetType,
+              attemptCount: claim.record.attemptCount,
+              isSynthetic: validatedEvent.isSynthetic,
+              correlationId: validatedEvent.correlationId
+            },
+            validatedEvent.ingestionId
+          );
+
+          const resolvedFile = await this.resolveFileFn(validatedEvent.fileReference, {
+            dataRoot: this.dataRoot,
+            checkExists: true
+          });
+
+          const ingestionResult = await this.ingestFileFn({
+            filePath: resolvedFile.absolutePath,
+            datasetType: validatedEvent.datasetType,
+            provenance: validatedEvent.provenance,
+            repository: this.ingestionRepository,
+            taxonomy: this.taxonomy
+          });
+
+          if (ingestionResult.headerError) {
+            throw new PermanentIngestionError(
+              ingestionResult.headerError.code || 'CSV_HEADER_ERROR',
+              ingestionResult.headerError.message
+            );
+          }
+
+          const durationMs = Date.now() - startMs;
+          const resultSummary = {
+            ingestionId: ingestionResult.ingestionJob.ingestionId,
+            processingStatus: ingestionResult.status,
+            recordsProcessed: ingestionResult.ingestionJob.recordsProcessed,
+            recordsAccepted: ingestionResult.ingestionJob.recordsAccepted,
+            recordsRejected: ingestionResult.ingestionJob.recordsRejected,
+            duplicatesSkipped: ingestionResult.ingestionJob.duplicatesSkipped
+          };
+
+          await this.eventRepository.markCompleted({
+            eventId: validatedEvent.eventId,
+            resultSummary
+          });
+
+          // Publish authoritative completion event once MongoDB writes + event state succeed
+          await this.producerService.publishEvent({
+            topic: KAFKA_TOPICS.COMPLETED,
+            key: validatedEvent.ingestionId,
+            event: {
+              eventId: crypto.randomUUID(),
+              eventType: KAFKA_EVENT_TYPES.COMPLETED,
+              eventVersion: SUPPORTED_KAFKA_EVENT_VERSION,
+              eventTimestamp: new Date().toISOString(),
+              sourceEventId: validatedEvent.eventId,
+              ingestionId: validatedEvent.ingestionId,
+              datasetType: validatedEvent.datasetType,
+              processingStatus:
+                ingestionResult.status === 'completed_with_errors'
+                  ? 'completed_with_errors'
+                  : 'completed',
+              recordsProcessed: ingestionResult.ingestionJob.recordsProcessed,
+              recordsAccepted: ingestionResult.ingestionJob.recordsAccepted,
+              recordsRejected: ingestionResult.ingestionJob.recordsRejected,
+              duplicatesSkipped: ingestionResult.ingestionJob.duplicatesSkipped,
+              isSynthetic: validatedEvent.isSynthetic,
+              correlationId: validatedEvent.correlationId,
+              durationMs
+            }
+          });
+
+          this.metrics.recordSuccess(durationMs);
+          this.log.info('Completed Kafka CSV ingestion event', {
+            ...traceMeta,
+            attempt,
+            durationMs,
+            ...resultSummary
+          });
+
+          return { duplicateSkipped: false, ingestionResult, durationMs };
+        },
+        {
+          maxRetries: this.maxRetries,
+          baseDelayMs: this.retryBaseDelayMs,
+          maxDelayMs: this.retryMaxDelayMs,
+          sleepFn: this.sleepFn,
+          randomFn: this.randomFn,
+          onRetry: async ({ attempt, delayMs, classified }) => {
+            this.metrics.recordRetry();
+            if (classified.code !== 'EVENT_IN_PROGRESS') {
+              await this.eventRepository.markRetryableFailure({
+                eventId: validatedEvent.eventId,
+                errorCode: classified.code,
+                errorMessage: classified.message
+              });
+            }
+            this.log.warn('Retrying transient Kafka ingestion failure', {
+              ...traceMeta,
+              attempt,
+              delayMs,
+              failureCode: classified.code
+            });
+          }
+        }
+      );
+
+      return {
+        status: runResult.duplicateSkipped
+          ? 'duplicate_skipped'
+          : runResult.alreadyDlq
+          ? 'already_dlq'
+          : 'completed',
+        attemptCount,
+        shouldCommitOffset: true,
+        ...runResult
+      };
+    } catch (error) {
+      const classified = classifyProcessingError(error);
+      const attemptCount = error.attemptCount || 1;
+      this.metrics.recordFailure();
+
+      await this._publishStatusEvent(
+        KAFKA_TOPICS.FAILED,
+        {
+          eventId: crypto.randomUUID(),
+          eventType: KAFKA_EVENT_TYPES.FAILED,
+          eventVersion: SUPPORTED_KAFKA_EVENT_VERSION,
+          eventTimestamp: new Date().toISOString(),
+          sourceEventId: validatedEvent.eventId,
+          ingestionId: validatedEvent.ingestionId,
+          datasetType: validatedEvent.datasetType,
+          failureCode: classified.code,
+          failureReason: classified.message,
+          retryable: classified.retryable,
+          attemptCount,
+          isSynthetic: validatedEvent.isSynthetic,
+          correlationId: validatedEvent.correlationId
+        },
+        validatedEvent.ingestionId
+      );
+
+      await publishToDlq({
+        producerService: this.producerService,
+        metrics: this.metrics,
+        originalTopic: topic,
+        originalPartition: partition,
+        originalOffset: offset,
+        parsedOrRawEvent: validatedEvent,
+        failureCode: classified.code,
+        failureReason: classified.message,
+        attemptCount
+      });
+
+      await this.eventRepository.markDeadLettered({
+        eventId: validatedEvent.eventId,
+        ingestionId: validatedEvent.ingestionId,
+        datasetId: validatedEvent.datasetId,
+        correlationId: validatedEvent.correlationId,
+        isSynthetic: validatedEvent.isSynthetic,
+        errorCode: classified.code,
+        errorMessage: classified.message,
+        dlqTopic: KAFKA_TOPICS.DLQ,
+        attemptCount
+      });
+
+      this.log.error('Kafka ingestion exhausted retries or failed permanently; routed to DLQ', {
+        ...traceMeta,
+        attemptCount,
+        failureCode: classified.code
+      });
+
+      return {
+        status: 'dlq',
+        attemptCount,
+        failureCode: classified.code,
+        shouldCommitOffset: true
+      };
+    }
+  }
+}

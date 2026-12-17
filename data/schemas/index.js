@@ -10,3 +10,4 @@ export * from './dataSourceMetadataSchema.js';
 export * from './ingestionJobSchema.js';
 export * from './referenceDataSchema.js';
 export * from './normalizationJobSchema.js';
+export * from './kafkaEventsSchema.js';
