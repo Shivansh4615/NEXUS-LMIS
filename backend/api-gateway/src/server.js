@@ -2,6 +2,7 @@ import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { closeMongoClient, getGatewayDb } from './config/mongo.js';
+import { closeRedisClient } from './config/redis.js';
 import { applyDay6AuthMigration } from './db/authMigration.js';
 import { disconnectGatewayKafkaProducer } from './routes/index.js';
 
@@ -34,6 +35,7 @@ const server = app.listen(env.port, () => {
 async function shutdown(signal) {
   logger.info('Shutdown signal received', { signal });
   await disconnectGatewayKafkaProducer();
+  await closeRedisClient();
   await closeMongoClient();
   server.close(() => {
     logger.info('HTTP server closed cleanly');

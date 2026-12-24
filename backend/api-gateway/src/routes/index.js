@@ -1,11 +1,16 @@
 import { Router } from 'express';
 import { env } from '../config/env.js';
 import { getGatewayDb } from '../config/mongo.js';
+import { createAnalyticsController } from '../controllers/analyticsController.js';
 import { createAuthController } from '../controllers/authController.js';
 import { createIngestionController } from '../controllers/ingestionController.js';
 import { applyDay6AuthMigration } from '../db/authMigration.js';
 import { createAuthenticateMiddleware } from '../middleware/authenticate.js';
-import { createAuthRateLimiter } from '../middleware/rateLimiter.js';
+import {
+  createAnalyticsRateLimiter,
+  createAuthRateLimiter,
+  createIngestionRateLimiter
+} from '../middleware/rateLimiter.js';
 import {
   InMemoryIngestionStatusRepository,
   MongoIngestionStatusRepository
@@ -16,9 +21,12 @@ import {
 } from '../repositories/refreshTokenRepository.js';
 import { InMemoryUserRepository, MongoUserRepository } from '../repositories/userRepository.js';
 import { AuthService } from '../services/authService.js';
+import { RedisCacheService } from '../services/cacheService.js';
 import { GoogleAuthService } from '../services/googleAuthService.js';
 import { IngestionProducerService } from '../services/ingestionProducerService.js';
+import { IntelligenceProxyService } from '../services/intelligenceProxyService.js';
 import { TokenService } from '../services/tokenService.js';
+import { createAnalyticsRouter } from './analyticsRoutes.js';
 import { createAuthRouter } from './authRoutes.js';
 import healthRoutes from './healthRoutes.js';
 import { createIngestionRouter } from './ingestionRoutes.js';
@@ -112,13 +120,32 @@ export function createApiRouter(authOverrides = {}) {
       probeKafka: authOverrides.probeKafka
     });
 
+  const cacheService = authOverrides.cacheService || new RedisCacheService();
+  const intelligenceProxy =
+    authOverrides.intelligenceProxy || new IntelligenceProxyService();
+  const analyticsController =
+    authOverrides.analyticsController || createAnalyticsController(intelligenceProxy);
+  const analyticsRateLimiter =
+    authOverrides.analyticsRateLimiter || createAnalyticsRateLimiter(authOverrides.analyticsRateLimitOptions);
+  const ingestionRateLimiter =
+    authOverrides.ingestionRateLimiter || createIngestionRateLimiter(authOverrides.ingestionRateLimitOptions);
+
   router.use('/', healthRoutes);
   router.use('/auth', createAuthRouter(authContext));
   router.use(
     '/ingestion',
     createIngestionRouter({
       authenticate: authContext.authenticate,
-      ingestionController
+      ingestionController,
+      ingestionRateLimiter
+    })
+  );
+  router.use(
+    '/analytics',
+    createAnalyticsRouter({
+      analyticsController,
+      cacheService,
+      analyticsRateLimiter
     })
   );
 

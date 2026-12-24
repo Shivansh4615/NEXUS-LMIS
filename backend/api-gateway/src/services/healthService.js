@@ -1,5 +1,6 @@
 import { env } from '../config/env.js';
 import { probeGatewayKafkaHealth } from '../config/kafka.js';
+import { pingRedis } from '../config/redis.js';
 
 async function probeIntelligenceEndpoint(path) {
   const controller = new AbortController();
@@ -35,7 +36,8 @@ async function probeIntelligenceEndpoint(path) {
  */
 export async function getGatewayHealth({
   deep = false,
-  kafkaProbe = () => probeGatewayKafkaHealth()
+  kafkaProbe = () => probeGatewayKafkaHealth(),
+  redisProbe = () => pingRedis()
 } = {}) {
   const baseHealth = {
     status: 'ok',
@@ -51,16 +53,18 @@ export async function getGatewayHealth({
     return baseHealth;
   }
 
-  const [intelligenceLiveness, kafkaHealth] = await Promise.all([
+  const [intelligenceLiveness, kafkaHealth, redisHealth] = await Promise.all([
     probeIntelligenceEndpoint('/internal/health'),
-    kafkaProbe()
+    kafkaProbe(),
+    redisProbe()
   ]);
 
   return {
     ...baseHealth,
     dependencies: {
       intelligenceService: intelligenceLiveness,
-      kafka: kafkaHealth
+      kafka: kafkaHealth,
+      redis: redisHealth
     }
   };
 }
