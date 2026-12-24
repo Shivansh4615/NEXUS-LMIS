@@ -36,12 +36,12 @@ export class BoundedMemoryRateStore {
     const existing = this.hits.get(key);
     if (!existing || existing.resetAt <= now) {
       if (this.hits.size >= this.maxKeys) {
+        // Only prune expired entries; NEVER evict active unexpired entries (prevents ban-eviction bypass)
         for (const [k, v] of this.hits.entries()) {
           if (v.resetAt <= now) this.hits.delete(k);
         }
         if (this.hits.size >= this.maxKeys) {
-          const oldestKey = this.hits.keys().next().value;
-          if (oldestKey !== undefined) this.hits.delete(oldestKey);
+          return { count: Number.MAX_SAFE_INTEGER, pttl: windowMs, saturated: true };
         }
       }
       const entry = { count: 1, resetAt: now + windowMs };

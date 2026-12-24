@@ -104,6 +104,7 @@ export class KafkaIngestionConsumer {
     this.shuttingDown = false;
     await this.producerService.connect();
     await this.consumer.connect();
+    await this.flushPendingCacheInvalidations().catch(() => {});
     await this.consumer.subscribe({
       topic: KAFKA_TOPICS.REQUESTED,
       fromBeginning: false
@@ -142,6 +143,70 @@ export class KafkaIngestionConsumer {
     this.log.info('Kafka ingestion consumer stopped cleanly', {
       metrics: this.metrics.snapshot()
     });
+  }
+
+  async _attemptCacheInvalidation({ datasetType, eventId, ingestionId }) {
+    if (!this.cacheInvalidator?.invalidateForDataset) {
+      return { invalidated: false, reason: 'no_invalidator' };
+    }
+
+    const res = await this.cacheInvalidator.invalidateForDataset(datasetType, {
+      ingestionId,
+      eventId
+    });
+
+    if (res?.invalidated || res?.reason === 'redis_unconfigured') {
+      if (typeof this.eventRepository.markCacheInvalidated === 'function') {
+        await this.eventRepository.markCacheInvalidated({ eventId }).catch((err) => {
+          this.log.warn('Failed clearing cacheInvalidationPending marker', {
+            eventId,
+            reason: err.message
+          });
+        });
+      }
+    }
+
+    return res;
+  }
+
+  /**
+   * Drains completed events whose Redis cache invalidation previously failed or crashed
+   * before completing. Safe and idempotent to call on startup or periodically.
+   */
+  async flushPendingCacheInvalidations({ limit = 100 } = {}) {
+    if (
+      !this.cacheInvalidator?.invalidateForDataset ||
+      typeof this.eventRepository.findPendingCacheInvalidations !== 'function'
+    ) {
+      return { checked: 0, flushed: 0, remaining: 0 };
+    }
+
+    const pending = await this.eventRepository.findPendingCacheInvalidations({ limit });
+    let flushed = 0;
+    let remaining = 0;
+
+    for (const record of pending) {
+      const res = await this._attemptCacheInvalidation({
+        datasetType: record.datasetId,
+        eventId: record.eventId,
+        ingestionId: record.ingestionId
+      });
+      if (res?.invalidated || res?.reason === 'redis_unconfigured') {
+        flushed += 1;
+      } else {
+        remaining += 1;
+      }
+    }
+
+    if (pending.length > 0) {
+      this.log.info('Processed pending post-ingestion cache invalidations', {
+        checked: pending.length,
+        flushed,
+        remaining
+      });
+    }
+
+    return { checked: pending.length, flushed, remaining };
   }
 
   async _publishStatusEvent(topic, event, key) {
@@ -263,6 +328,13 @@ export class KafkaIngestionConsumer {
 
           if (claim.outcome === 'already_completed') {
             this.metrics.recordDuplicateSkipped();
+            if (claim.record?.cacheInvalidationPending === true) {
+              await this._attemptCacheInvalidation({
+                datasetType: validatedEvent.datasetType,
+                eventId: validatedEvent.eventId,
+                ingestionId: validatedEvent.ingestionId
+              });
+            }
             this.log.info('Skipped already-completed Kafka ingestion event (idempotent)', traceMeta);
             return { duplicateSkipped: true, record: claim.record };
           }
@@ -329,14 +401,16 @@ export class KafkaIngestionConsumer {
 
           await this.eventRepository.markCompleted({
             eventId: validatedEvent.eventId,
-            resultSummary
+            resultSummary,
+            cacheInvalidationPending: Boolean(this.cacheInvalidator?.invalidateForDataset)
           });
 
           // Invalidate Redis analytics cache namespaces strictly after MongoDB persistence succeeds
           if (this.cacheInvalidator?.invalidateForDataset) {
-            await this.cacheInvalidator.invalidateForDataset(validatedEvent.datasetType, {
-              ingestionId: validatedEvent.ingestionId,
-              eventId: validatedEvent.eventId
+            await this._attemptCacheInvalidation({
+              datasetType: validatedEvent.datasetType,
+              eventId: validatedEvent.eventId,
+              ingestionId: validatedEvent.ingestionId
             });
           }
 

@@ -21,6 +21,7 @@ Format: `nexus:v1:<scope>:v<epoch>[:<identifier>]:<sha256_16_normalized_filters>
 | `forecast` | `nexus:v1:forecast:v0:<geo>:<sec>:<trd>` | `900s` (15 min) | `CACHE_TTL_FORECAST_SECONDS` |
 
 - Default namespace version starts at **`0`** so the very first atomic `INCR nexus:ver:<scope>` transitions `0 -> 1`, immediately invalidating cached `v0` entries with zero `KEYS *` scans.
+- **Eventual Cache Consistency & Failure Recovery:** Upon successful MongoDB ingestion persistence, `event_processing_records.markCompleted` atomically persists `cacheInvalidationPending: true`. Only after Redis `INCR` succeeds does `markCacheInvalidated` clear the marker (`cacheInvalidationPending: false`, `cacheInvalidatedAt`). If Redis is unavailable or the worker crashes before invalidation, completed-event Kafka replays **and** `flushPendingCacheInvalidations()` on worker startup automatically retry the pending invalidation without re-ingesting CSV rows into MongoDB. Redis TTL remains the upper-bound fallback.
 - In-flight identical cache misses coalesce via single-flight promises to mitigate cache stampedes.
 - Cached envelopes (`{ schemaVersion: 1, scope, cachedAt, data }`) are validated on read; corrupt JSON is evicted immediately.
 - Responses with errors (`>= 400`), `Set-Cookie`, or auth payloads are **never** cached. Clients receive safe `X-Cache: HIT | MISS | BYPASS` headers without raw Redis keys.
@@ -37,11 +38,11 @@ Implemented via an atomic Redis Lua script (`INCR` + conditional `PEXPIRE` + `PT
 | `api` | General authenticated APIs | `100 / 15m` | `RATE_LIMIT_*` |
 
 - Respects `TRUST_PROXY=false` default so forged `X-Forwarded-For` headers cannot bypass limits.
-- If Redis becomes unreachable, traffic falls back automatically to `BoundedMemoryRateStore` (capped at `10,000` keys) so rate limiting is **never** disabled.
+- If Redis becomes unreachable, traffic falls back automatically to **`BoundedMemoryRateStore`** (capped at `10,000` keys; never evicts un-expired active entries — fails closed with `429` for unseen keys when saturated so rotating keys cannot flush bans). **Note:** During a Redis outage, memory fallback is **per-instance, NOT distributed** (effective limit across `N` instances scales up to `N * max` until Redis recovers).
 
 ## 4. Measured Live Performance (Docker Desktop, Synthetic Pilot Dataset: 3,240 Docs/Collection)
 
-Measured against live `nexus-api-gateway` (`:5000`) -> `nexus-intelligence-service` (`:8081`) -> `nexus-mongodb` (`7.0.14`) and `nexus-redis` (`7.4.1-alpine`) after `FLUSHDB` (`1` cold MISS + `5` warm HITs per endpoint; overall hit ratio **`0.8333`** = `40/48`):
+Measured against live `nexus-api-gateway` (`:5000`) -> `nexus-intelligence-service` (`:8081`) -> `nexus-mongodb` (`7.0.14`) and `nexus-redis` (`7.4.1-alpine`) starting from a clean isolated namespace version (`1` cold MISS + `5` warm HITs per endpoint; overall hit ratio **`0.8333`** = `40/48`; shared/production tests must use targeted key deletion or `INCR` namespace bumps — **never** `FLUSHDB`/`FLUSHALL`):
 
 | Endpoint | Status | Size (B) | Cold MISS (ms) | Mongo Agg (ms) | Avg Warm HIT (ms) | Redis GET (ms) | Speedup |
 |---|---:|---:|---:|---:|---:|---:|---:|

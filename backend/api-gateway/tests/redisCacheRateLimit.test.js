@@ -238,6 +238,31 @@ describe('Day 8 Distributed Redis Rate Limiting & Secure Fallback', () => {
     assert.equal(f1.nextCalled, true);
     assert.equal(f1.headers['X-RateLimit-Store'], 'memory_fallback');
     assert.equal(f2.statusCode, 429);
+
+    // Key-exhaustion protection: saturating maxKeys never evicts active unexpired bans
+    const tinyStore = new BoundedMemoryRateStore(2);
+    assert.equal(tinyStore.increment('k1', 60000).count, 1);
+    assert.equal(tinyStore.increment('k2', 60000).count, 1);
+    const sat = tinyStore.increment('k3-attacker-rotate', 60000);
+    assert.equal(sat.saturated, true);
+    assert.ok(sat.count > 1000);
+    assert.equal(tinyStore.hits.has('k1'), true);
+    assert.equal(tinyStore.increment('k1', 60000).count, 2);
+
+    // Spoofed X-Forwarded-For cannot change req.ip key, and Redis recovery restores distributed store
+    let redisRecovered = false;
+    const recoveringLimiter = createDistributedRateLimiter({
+      policyName: 'auth',
+      windowMs: 60000,
+      max: 2,
+      redisClientProvider: async () => (redisRecovered ? sharedRedis : createFakeRedis({ failAll: true })),
+      log: { warn: () => {} }
+    });
+    const out1 = await invoke(recoveringLimiter, '10.1.2.3');
+    assert.equal(out1.headers['X-RateLimit-Store'], 'memory_fallback');
+    redisRecovered = true;
+    const rec1 = await invoke(recoveringLimiter, '10.1.2.3');
+    assert.equal(rec1.headers['X-RateLimit-Store'], 'redis');
   });
 });
 
