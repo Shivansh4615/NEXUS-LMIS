@@ -2,6 +2,16 @@
 
 All notable changes to **NEXUS LMIS** are documented in this file.
 
+## [0.8.0] - Day 8: Redis Caching, Distributed Rate Limiting & Intelligence Aggregation APIs
+
+### Added
+- Singleton official `redis` client lifecycle (`backend/api-gateway/src/config/redis.js`), credential redaction, bounded exponential reconnect, ping diagnostics inside `GET /api/health?deep=true`, and graceful shutdown.
+- Versioned Redis cache service (`cacheService.js`, `0`-indexed `nexus:ver:<scope>` atomic `INCR` invalidation with zero `KEYS *` scans), normalized filter hashing, JSON envelope validation with corrupt-entry eviction, single-flight stampede guard, and Express `cacheMiddleware.js` (`X-Cache: HIT | MISS | BYPASS`).
+- Post-ingestion Redis namespace invalidator (`backend/ingestion-service/src/kafka/cacheInvalidator.js`) triggered strictly after successful MongoDB `event_processing_records` completion (never on DLQ or upload request).
+- Atomic Redis Lua distributed rate limiting (`INCR` + `PEXPIRE` + `PTTL`) across `auth`, `ingestion`, `analytics_read`, and `api` tiers with `RateLimit-*`/`Retry-After` headers, `TRUST_PROXY=false` spoof resistance, and bounded `10,000`-key in-memory fallback when Redis is unavailable.
+- 8 MongoDB aggregation pipeline APIs in `backend/intelligence-service` (`/internal/overview`, `/geography`, `/geography/:stateId/districts`, `/districts/:districtId`, `/sectors`, `/sectors/:sectorId`, `/trades`, `/trades/:tradeId`) preserving separated demand/capacity/certified/graduate/seeker/active/employed metrics, unverified `null` LGD/NCO/NSQF codes, and synthetic provenance, proxied via cached Gateway `/api/analytics/*` routes with `x-correlation-id` forwarding and timeout handling.
+- 10 new unit tests (`100/100` offline total: `51/51` ingestion, `12/12` intelligence, `35/35` api-gateway, `2/2` frontend), live 8-endpoint Redis cache benchmark (`0.23–0.47 ms` Redis GET, `83.33%` hit ratio, `2.7x–10.6x` speedup), live `INCR` invalidation and Redis restart verification, `docs/redis-caching.md`, and `ADR-014`.
+
 ## [0.7.0] - Day 7: Apache Kafka Event-Driven Ingestion, Idempotency & DLQ
 
 ### Added

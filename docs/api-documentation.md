@@ -145,9 +145,24 @@ Protected via Day 6 JWT `authenticate` + RBAC `authorize` middleware and backed 
 - `GET /api/health?deep=true` also includes `dependencies.kafka` diagnostics alongside `intelligenceService`, without blocking `/api/ready` in offline setups where Kafka is optional.
 - `backend/ingestion-service` also exposes programmatic Kafka producer/consumer/DLQ replay modules and CLI tools (`npm run kafka:consumer`, `npm run kafka:dlq:list`, `npm run kafka:dlq:replay`).
 
-## 5. Planned Endpoints (Upcoming Phases)
+## 5. Analytics Aggregation & Cached Read Endpoints (Day 8 Implemented)
 
-- `GET /api/analytics/national`, `GET /api/analytics/districts`, `GET /api/analytics/sectors` — Cached dashboard analytics (Days 8–9)
+Intelligence Service (`:8081`) serves MongoDB aggregation pipelines under `/internal/*`; API Gateway (`:5000`) validates query params, forwards `x-correlation-id`, applies `analytics_read` Redis Lua rate limiting (`200 / 15m`), and caches `2xx` responses via versioned Redis keys (`X-Cache: HIT | MISS | BYPASS`). See [redis-caching.md](redis-caching.md).
+
+| Gateway Endpoint | Intelligence Upstream | Cache Scope / Default TTL | Notes |
+| :--- | :--- | :--- | :--- |
+| `GET /api/analytics/overview` | `GET /internal/overview` | `overview` / `300s` | Distinct demand, capacity, certified, graduate, seeker, active, employed metrics + time series + provenance |
+| `GET /api/analytics/geography` | `GET /internal/geography` | `geography` / `300s` | State-level summary (`DL`, `HR`, `PB`) |
+| `GET /api/analytics/geography/:stateId/districts` | `GET /internal/geography/:stateId/districts` | `district` / `300s` | Paginated district metrics; preserves `lgdCode: null` unverified |
+| `GET /api/analytics/districts/:districtId` | `GET /internal/districts/:districtId` | `district` / `300s` | District detail with sector/trade breakdown & time series |
+| `GET /api/analytics/sectors` | `GET /internal/sectors` | `sector` / `600s` | Paginated sector aggregations |
+| `GET /api/analytics/sectors/:sectorId` | `GET /internal/sectors/:sectorId` | `sector` / `600s` | Sector detail with district/trade breakdown & time series |
+| `GET /api/analytics/trades` | `GET /internal/trades` | `trade` / `600s` | Paginated trade aggregations (`ncoCode`/`nsqfLevel` unverified `null` preserved) |
+| `GET /api/analytics/trades/:tradeId` | `GET /internal/trades/:tradeId` | `trade` / `600s` | Trade detail with district breakdown & time series |
+
+## 6. Planned Endpoints (Upcoming Phases)
+
+- `GET /api/forecasts` — District/trade/sector time-series forecasts (Day 9)
 - `GET /api/forecasts` — District/trade/sector time-series forecasts
 - `GET /api/alerts/gaps` — Ranked oversupply/undersupply alerts
 - `GET /api/recommendations` — Training seat reallocation recommendations
