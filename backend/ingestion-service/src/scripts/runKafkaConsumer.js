@@ -5,6 +5,7 @@ import { logger } from '../config/logger.js';
 import { closeMongoClient, connectMongo } from '../config/mongo.js';
 import { COLLECTIONS } from '../constants/collections.js';
 import { applyDay7EventMigration } from '../db/eventMigration.js';
+import { IngestionCacheInvalidator } from '../kafka/cacheInvalidator.js';
 import { KafkaIngestionConsumer } from '../kafka/consumerService.js';
 import { createKafkaClient } from '../kafka/kafkaClient.js';
 import { ensureKafkaTopics } from '../kafka/topics.js';
@@ -47,11 +48,14 @@ async function main() {
     await admin.disconnect().catch(() => {});
   }
 
+  const cacheInvalidator = new IngestionCacheInvalidator();
+
   const consumer = new KafkaIngestionConsumer({
     kafkaClient,
     ingestionRepository,
     eventRepository,
-    taxonomy
+    taxonomy,
+    cacheInvalidator
   });
 
   const shutdown = async (signal) => {

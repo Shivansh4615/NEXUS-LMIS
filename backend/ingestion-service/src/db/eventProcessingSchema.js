@@ -44,6 +44,8 @@ export const KAFKA_EVENT_VALIDATORS = {
         replayCount: { bsonType: ['int', 'long', 'double'], minimum: 0 },
         correlationId: { bsonType: 'string', minLength: 4 },
         isSynthetic: { bsonType: 'bool' },
+        cacheInvalidationPending: { bsonType: ['bool', 'null'] },
+        cacheInvalidatedAt: { bsonType: ['date', 'null'] },
         resultSummary: { bsonType: ['object', 'null'] }
       }
     }
