@@ -51,6 +51,21 @@ const gatewayEnvSchema = z.object({
   RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().default(100),
   AUTH_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900000),
   AUTH_RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().default(30),
+  INGESTION_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900000),
+  INGESTION_RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().default(20),
+  ANALYTICS_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900000),
+  ANALYTICS_RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().default(200),
+  REDIS_CONNECT_TIMEOUT_MS: z.coerce.number().int().min(250).max(30000).default(2500),
+  CACHE_ENABLED: z
+    .enum(['true', 'false'])
+    .optional()
+    .default('true')
+    .transform((v) => v === 'true'),
+  CACHE_TTL_OVERVIEW_SECONDS: z.coerce.number().int().min(10).max(86400).default(300),
+  CACHE_TTL_GEOGRAPHY_SECONDS: z.coerce.number().int().min(10).max(86400).default(300),
+  CACHE_TTL_SECTOR_TRADE_SECONDS: z.coerce.number().int().min(10).max(86400).default(600),
+  CACHE_TTL_TAXONOMY_SECONDS: z.coerce.number().int().min(10).max(86400).default(3600),
+  CACHE_TTL_FORECAST_SECONDS: z.coerce.number().int().min(10).max(86400).default(900),
   JWT_SECRET: z.string().trim().min(16).optional(),
   JWT_EXPIRES_IN: z.string().trim().min(1).optional(),
   JWT_ACCESS_EXPIRES_IN: z.string().trim().min(1).optional(),
@@ -201,6 +216,22 @@ export function parseEnv(rawEnv = process.env) {
     mongodbUri: data.MONGODB_URI || null,
     mongoDbName: data.MONGO_DB_NAME,
     redisUrl: data.REDIS_URL || null,
+    redis: {
+      url: data.REDIS_URL || null,
+      connectTimeoutMs: data.REDIS_CONNECT_TIMEOUT_MS
+    },
+    cache: {
+      enabled: data.CACHE_ENABLED,
+      ttls: {
+        overview: data.CACHE_TTL_OVERVIEW_SECONDS,
+        geography: data.CACHE_TTL_GEOGRAPHY_SECONDS,
+        district: data.CACHE_TTL_GEOGRAPHY_SECONDS,
+        sector: data.CACHE_TTL_SECTOR_TRADE_SECONDS,
+        trade: data.CACHE_TTL_SECTOR_TRADE_SECONDS,
+        taxonomy: data.CACHE_TTL_TAXONOMY_SECONDS,
+        forecast: data.CACHE_TTL_FORECAST_SECONDS
+      }
+    },
     kafka: {
       brokers: data.KAFKA_BROKERS.split(',').map((b) => b.trim()).filter(Boolean),
       clientId: data.KAFKA_CLIENT_ID,
@@ -217,6 +248,14 @@ export function parseEnv(rawEnv = process.env) {
     authRateLimit: {
       windowMs: data.AUTH_RATE_LIMIT_WINDOW_MS,
       maxRequests: data.AUTH_RATE_LIMIT_MAX_REQUESTS
+    },
+    ingestionRateLimit: {
+      windowMs: data.INGESTION_RATE_LIMIT_WINDOW_MS,
+      maxRequests: data.INGESTION_RATE_LIMIT_MAX_REQUESTS
+    },
+    analyticsRateLimit: {
+      windowMs: data.ANALYTICS_RATE_LIMIT_WINDOW_MS,
+      maxRequests: data.ANALYTICS_RATE_LIMIT_MAX_REQUESTS
     }
   };
 }

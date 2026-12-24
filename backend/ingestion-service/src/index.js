@@ -68,6 +68,7 @@ export {
   executeWithRetry
 } from './kafka/retryPolicy.js';
 export { IngestionMetricsTracker } from './kafka/metrics.js';
+export { IngestionCacheInvalidator } from './kafka/cacheInvalidator.js';
 export {
   buildIngestionRequestedEvent,
   KafkaProducerService

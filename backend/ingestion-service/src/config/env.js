@@ -38,6 +38,13 @@ const ingestionEnvSchema = z.object({
     })
     .optional(),
   MONGO_DB_NAME: z.string().trim().min(1).default('nexus_lmis'),
+  REDIS_URL: z
+    .string()
+    .trim()
+    .refine((v) => /^rediss?:\/\//.test(v), {
+      message: 'Must start with redis:// or rediss://'
+    })
+    .optional(),
   KAFKA_BROKERS: z.string().trim().min(1).default('localhost:9092'),
   KAFKA_CLIENT_ID: z.string().trim().min(1).default('nexus-ingestion-service'),
   KAFKA_CONSUMER_GROUP: z.string().trim().min(1).default('nexus-ingestion-workers'),
@@ -119,6 +126,7 @@ export function parseEnv(rawEnv = process.env) {
     nodeEnv: data.NODE_ENV,
     mongodbUri,
     mongoDbName: data.MONGO_DB_NAME,
+    redisUrl: data.REDIS_URL || null,
     logLevel: data.LOG_LEVEL,
     strictProductionSecrets: data.STRICT_PRODUCTION_SECRETS,
     kafka: {

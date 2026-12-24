@@ -77,7 +77,7 @@ export class InMemoryEventProcessingRepository {
     return { outcome: 'claimed', record: { ...updated } };
   }
 
-  async markCompleted({ eventId, resultSummary = null, now = new Date() }) {
+  async markCompleted({ eventId, resultSummary = null, cacheInvalidationPending = true, now = new Date() }) {
     const existing = this.events.get(eventId);
     if (!existing) return null;
     const completedAt = now instanceof Date ? now : new Date(now);
@@ -88,10 +88,30 @@ export class InMemoryEventProcessingRepository {
       processingLeaseExpiresAt: null,
       lastErrorCode: null,
       lastErrorMessage: null,
+      cacheInvalidationPending: Boolean(cacheInvalidationPending),
+      cacheInvalidatedAt: null,
       resultSummary
     };
     this.events.set(eventId, updated);
     return { ...updated };
+  }
+
+  async markCacheInvalidated({ eventId, now = new Date() }) {
+    const existing = this.events.get(eventId);
+    if (!existing) return null;
+    const updated = {
+      ...existing,
+      cacheInvalidationPending: false,
+      cacheInvalidatedAt: now instanceof Date ? now : new Date(now)
+    };
+    this.events.set(eventId, updated);
+    return { ...updated };
+  }
+
+  async findPendingCacheInvalidations({ limit = 100 } = {}) {
+    return Array.from(this.events.values())
+      .filter((r) => r.status === 'completed' && r.cacheInvalidationPending === true)
+      .slice(0, limit);
   }
 
   async markRetryableFailure({ eventId, errorCode, errorMessage, now = new Date() }) {
@@ -280,7 +300,7 @@ export class MongoEventProcessingRepository {
     return { outcome: 'in_progress', record: existing };
   }
 
-  async markCompleted({ eventId, resultSummary = null, now = new Date() }) {
+  async markCompleted({ eventId, resultSummary = null, cacheInvalidationPending = true, now = new Date() }) {
     const completedAt = now instanceof Date ? now : new Date(now);
     try {
       return await this._collection().findOneAndUpdate(
@@ -292,6 +312,8 @@ export class MongoEventProcessingRepository {
             processingLeaseExpiresAt: null,
             lastErrorCode: null,
             lastErrorMessage: null,
+            cacheInvalidationPending: Boolean(cacheInvalidationPending),
+            cacheInvalidatedAt: null,
             resultSummary
           }
         },
@@ -299,6 +321,46 @@ export class MongoEventProcessingRepository {
       );
     } catch (error) {
       throw new DatabaseOperationError('markCompleted', this.collectionName, error.message, error);
+    }
+  }
+
+  async markCacheInvalidated({ eventId, now = new Date() }) {
+    const invalidatedAt = now instanceof Date ? now : new Date(now);
+    try {
+      return await this._collection().findOneAndUpdate(
+        { eventId },
+        {
+          $set: {
+            cacheInvalidationPending: false,
+            cacheInvalidatedAt: invalidatedAt
+          }
+        },
+        { returnDocument: 'after' }
+      );
+    } catch (error) {
+      throw new DatabaseOperationError(
+        'markCacheInvalidated',
+        this.collectionName,
+        error.message,
+        error
+      );
+    }
+  }
+
+  async findPendingCacheInvalidations({ limit = 100 } = {}) {
+    try {
+      return await this._collection()
+        .find({ status: 'completed', cacheInvalidationPending: true })
+        .sort({ completedAt: 1 })
+        .limit(limit)
+        .toArray();
+    } catch (error) {
+      throw new DatabaseOperationError(
+        'findPendingCacheInvalidations',
+        this.collectionName,
+        error.message,
+        error
+      );
     }
   }
 

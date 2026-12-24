@@ -9,7 +9,8 @@ import {
 
 export function createIngestionRouter({
   authenticate,
-  ingestionController
+  ingestionController,
+  ingestionRateLimiter = (_req, _res, next) => next()
 }) {
   const router = Router();
 
@@ -18,6 +19,7 @@ export function createIngestionRouter({
   router.post(
     '/requests',
     authenticate,
+    ingestionRateLimiter,
     authorize({ roles: [ROLES.ADMIN, ROLES.PLANNER, ROLES.TRAINING_PROVIDER] }),
     validateRequest({ body: ingestionRequestBodySchema }),
     ingestionController.requestIngestion
