@@ -55,6 +55,7 @@ export class KafkaIngestionConsumer {
     sleepFn,
     randomFn,
     metrics,
+    cacheInvalidator = null,
     log = logger
   }) {
     if (!ingestionRepository) {
@@ -72,6 +73,7 @@ export class KafkaIngestionConsumer {
         allowAutoTopicCreation: false
       });
     this.metrics = metrics || new IngestionMetricsTracker();
+    this.cacheInvalidator = cacheInvalidator;
     this.producerService =
       producerService ||
       new KafkaProducerService({
@@ -134,6 +136,9 @@ export class KafkaIngestionConsumer {
       this.log.warn('Kafka consumer disconnect warning', { reason: err.message });
     });
     await this.producerService.disconnect();
+    if (this.cacheInvalidator?.close) {
+      await this.cacheInvalidator.close().catch(() => {});
+    }
     this.log.info('Kafka ingestion consumer stopped cleanly', {
       metrics: this.metrics.snapshot()
     });
@@ -326,6 +331,14 @@ export class KafkaIngestionConsumer {
             eventId: validatedEvent.eventId,
             resultSummary
           });
+
+          // Invalidate Redis analytics cache namespaces strictly after MongoDB persistence succeeds
+          if (this.cacheInvalidator?.invalidateForDataset) {
+            await this.cacheInvalidator.invalidateForDataset(validatedEvent.datasetType, {
+              ingestionId: validatedEvent.ingestionId,
+              eventId: validatedEvent.eventId
+            });
+          }
 
           // Publish authoritative completion event once MongoDB writes + event state succeed
           await this.producerService.publishEvent({
