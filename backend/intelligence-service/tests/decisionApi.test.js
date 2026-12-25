@@ -137,4 +137,47 @@ describe('Day 9 Intelligence Service Decision API', () => {
     const errRes = await request(failingApp).get('/internal/alerts');
     assert.equal(errRes.status, 500);
   });
+
+  it('prevents silently subtracting prior-period skilled_candidates supply from newer demand records', async () => {
+    const sample = buildSampleInputs();
+    // Simulate new 2026-07 demand row (vac=999, seek=10) while skilled_candidates lags at 2026-06 (seek=8)
+    const rowJul = {
+      ...sample.seriesGroups[0].rawRows[0],
+      reportingPeriod: '2026-07',
+      value: 999,
+      availableJobSeekersCount: 10
+    };
+    sample.seriesGroups[0].rawRows.push(rowJul);
+    sample.seriesGroups[0].latestHistoricalRow = rowJul;
+    sample.seriesGroups[0].latestSupply.reportingPeriod = '2026-06';
+    sample.seriesGroups[0].latestSupply.availableJobSeekers = 8;
+
+    const appAligned = createApp({
+      forecastRepository: { loadAnalysisInputs: async () => sample }
+    });
+    const resAligned = await request(appAligned).get('/internal/analytics/gaps?basis=observed');
+    assert.equal(resAligned.status, 200);
+    const gapAligned = resAligned.body.data.items[0];
+    assert.equal(gapAligned.demandVacancies, 999);
+    assert.equal(gapAligned.comparableAvailableSupply, 10);
+    assert.equal(gapAligned.absoluteGap, 989);
+    assert.equal(gapAligned.supplyScenario, 'observed');
+    assert.equal(gapAligned.measurementCompatibility.periodAligned, true);
+    assert.equal(gapAligned.supportingMetrics.supplySource, 'historical_demand_snapshot');
+
+    // Now omit same-period supply on the 2026-07 row -> MUST label prior-period fallback explicitly
+    const fallbackSample = structuredClone(sample);
+    fallbackSample.seriesGroups[0].latestHistoricalRow.availableJobSeekersCount = undefined;
+    const appFallback = createApp({
+      forecastRepository: { loadAnalysisInputs: async () => fallbackSample }
+    });
+    const resFallback = await request(appFallback).get('/internal/analytics/gaps?basis=observed');
+    assert.equal(resFallback.status, 200);
+    const gapFallback = resFallback.body.data.items[0];
+    assert.equal(gapFallback.comparableAvailableSupply, 8);
+    assert.equal(gapFallback.absoluteGap, 991);
+    assert.equal(gapFallback.supplyScenario, 'prior-period-constant-supply-assumption');
+    assert.equal(gapFallback.measurementCompatibility.periodAligned, false);
+    assert.equal(gapFallback.supportingMetrics.supplySource, 'skilled_candidates_prior_period');
+  });
 });

@@ -74,15 +74,6 @@ export class IntelligenceDecisionService {
           ? group.latestHistoricalRow.value
           : null;
 
-      // Strictly comparable supply source: skilled_candidates.availableJobSeekers (latest period),
-      // falling back to historical_demand.availableJobSeekersCount (same single-period definition).
-      const availableJobSeekers =
-        typeof group.latestSupply?.availableJobSeekers === 'number'
-          ? group.latestSupply.availableJobSeekers
-          : typeof group.latestHistoricalRow?.availableJobSeekersCount === 'number'
-          ? group.latestHistoricalRow.availableJobSeekersCount
-          : null;
-
       const lastPred =
         forecast.predictions.length > 0
           ? forecast.predictions[forecast.predictions.length - 1]
@@ -92,11 +83,56 @@ export class IntelligenceDecisionService {
           ? Number((((lastPred.predictedDemand - currentDemand) / currentDemand) * 100).toFixed(2))
           : null;
 
+      // Strictly prefer same-period skilled_candidates.availableJobSeekers.
+      // If skilled_candidates lags behind demandPeriod, use historical_demand's same-period
+      // availableJobSeekersCount before ever falling back to a prior-period stock (which is
+      // explicitly labeled 'prior-period-constant-supply-assumption', never 'observed').
+      const demandPeriod = group.latestHistoricalRow?.reportingPeriod || null;
+      const latestSupplyPeriod = group.latestSupply?.reportingPeriod || null;
+      const supplyMatchesDemandPeriod =
+        Boolean(latestSupplyPeriod) &&
+        Boolean(demandPeriod) &&
+        latestSupplyPeriod === demandPeriod &&
+        typeof group.latestSupply?.availableJobSeekers === 'number';
+      const histHasSamePeriodSupply =
+        typeof group.latestHistoricalRow?.availableJobSeekersCount === 'number';
+
+      let availableJobSeekers = null;
+      let supplyPeriod = null;
+      let observedSupplyScenario = 'observed';
+      let supplySource = 'unavailable';
+      let supplyHasSynthetic = Boolean(group.latestHistoricalRow?.isSynthetic);
+
+      if (supplyMatchesDemandPeriod) {
+        availableJobSeekers = group.latestSupply.availableJobSeekers;
+        supplyPeriod = latestSupplyPeriod;
+        observedSupplyScenario = 'observed';
+        supplySource = 'skilled_candidates';
+        supplyHasSynthetic = Boolean(group.latestSupply?.hasSynthetic);
+      } else if (histHasSamePeriodSupply) {
+        availableJobSeekers = group.latestHistoricalRow.availableJobSeekersCount;
+        supplyPeriod = demandPeriod;
+        observedSupplyScenario = 'observed';
+        supplySource = 'historical_demand_snapshot';
+        supplyHasSynthetic = Boolean(group.latestHistoricalRow?.isSynthetic);
+      } else if (typeof group.latestSupply?.availableJobSeekers === 'number') {
+        availableJobSeekers = group.latestSupply.availableJobSeekers;
+        supplyPeriod = latestSupplyPeriod;
+        observedSupplyScenario = 'prior-period-constant-supply-assumption';
+        supplySource = 'skilled_candidates_prior_period';
+        supplyHasSynthetic = Boolean(group.latestSupply?.hasSynthetic);
+      }
+
+      const hasMixedProvenance =
+        Boolean(forecast.isSynthetic) !== supplyHasSynthetic ||
+        (Array.isArray(forecast.sourceTypes) && forecast.sourceTypes.length > 1);
+
       const supportingMetrics = {
         currentObservedDemand: currentDemand,
         latestForecastDemand: lastPred?.predictedDemand ?? null,
         horizonMonths,
-        supplyPeriod: group.latestSupply?.reportingPeriod || group.latestHistoricalRow?.reportingPeriod || null,
+        supplyPeriod,
+        supplySource,
         capacityPeriod: group.latestCapacity?.reportingPeriod || null,
         trainingSeatsAvailable:
           group.latestCapacity?.trainingSeatsAvailable ??
@@ -120,16 +156,6 @@ export class IntelligenceDecisionService {
           null
       };
 
-      const supplyPeriod =
-        group.latestSupply?.reportingPeriod || group.latestHistoricalRow?.reportingPeriod || null;
-      const demandPeriod = group.latestHistoricalRow?.reportingPeriod || null;
-      const supplyHasSynthetic = Boolean(
-        group.latestSupply?.hasSynthetic ?? group.latestHistoricalRow?.isSynthetic
-      );
-      const hasMixedProvenance =
-        Boolean(forecast.isSynthetic) !== supplyHasSynthetic ||
-        (Array.isArray(forecast.sourceTypes) && forecast.sourceTypes.length > 1);
-
       const observedGap = computeSkillGap({
         demandVacancies: currentDemand,
         availableJobSeekers,
@@ -137,7 +163,7 @@ export class IntelligenceDecisionService {
         supplyPeriod,
         hasMixedProvenance,
         isForecast: false,
-        supplyScenario: 'observed',
+        supplyScenario: observedSupplyScenario,
         demandGrowthPct,
         supportingMetrics,
         isSynthetic: forecast.isSynthetic
