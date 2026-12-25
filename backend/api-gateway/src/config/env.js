@@ -229,7 +229,10 @@ export function parseEnv(rawEnv = process.env) {
         sector: data.CACHE_TTL_SECTOR_TRADE_SECONDS,
         trade: data.CACHE_TTL_SECTOR_TRADE_SECONDS,
         taxonomy: data.CACHE_TTL_TAXONOMY_SECONDS,
-        forecast: data.CACHE_TTL_FORECAST_SECONDS
+        forecast: data.CACHE_TTL_FORECAST_SECONDS,
+        gaps: data.CACHE_TTL_OVERVIEW_SECONDS,
+        alerts: data.CACHE_TTL_OVERVIEW_SECONDS,
+        recommendations: data.CACHE_TTL_OVERVIEW_SECONDS
       }
     },
     kafka: {

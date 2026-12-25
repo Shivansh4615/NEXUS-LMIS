@@ -160,10 +160,20 @@ Intelligence Service (`:8081`) serves MongoDB aggregation pipelines under `/inte
 | `GET /api/analytics/trades` | `GET /internal/trades` | `trade` / `600s` | Paginated trade aggregations (`ncoCode`/`nsqfLevel` unverified `null` preserved) |
 | `GET /api/analytics/trades/:tradeId` | `GET /internal/trades/:tradeId` | `trade` / `600s` | Trade detail with district breakdown & time series |
 
-## 6. Planned Endpoints (Upcoming Phases)
+## 6. Forecasting & Decision Intelligence Endpoints (Day 9 Implemented)
 
-- `GET /api/forecasts` — District/trade/sector time-series forecasts (Day 9)
-- `GET /api/forecasts` — District/trade/sector time-series forecasts
-- `GET /api/alerts/gaps` — Ranked oversupply/undersupply alerts
-- `GET /api/recommendations` — Training seat reallocation recommendations
+All endpoints require Bearer JWT (`admin`, `planner`, `analyst`, or `training_provider`), rate limiting (`analytics_read`), and Redis versioned caching (`forecast`, `gaps`, `alerts`, `recommendations` — invalidated automatically after successful Kafka ingestion). See [forecasting-methodology.md](forecasting-methodology.md).
+
+| Gateway Endpoint | Intelligence Upstream | Cache Scope / TTL | Query Params |
+| :--- | :--- | :--- | :--- |
+| `GET /api/forecasts/models` | `GET /internal/forecasts/models` | `forecast` / `900s` | — |
+| `GET /api/forecasts` & `/api/forecasts/demand` | `GET /internal/forecasts/demand` | `forecast` / `900s` | `stateId`, `districtId`, `sectorId`, `tradeId`, `fromPeriod`, `toPeriod`, `horizonMonths` (`3`\|`6`), `includeSynthetic`, `page`, `limit` |
+| `GET /api/analytics/gaps` | `GET /internal/analytics/gaps` | `gaps` / `300s` | Above + `basis` (`observed`\|`forecast`), `sortBy`, `classification` |
+| `GET /api/analytics/shortages` | `GET /internal/analytics/shortages` | `gaps` / `300s` | Above + `basis`, `sortBy` |
+| `GET /api/analytics/oversupply` | `GET /internal/analytics/oversupply` | `gaps` / `300s` | Above + `basis`, `sortBy` |
+| `GET /api/alerts` | `GET /internal/alerts` | `alerts` / `300s` | Above + `severity`, `alertType` |
+| `GET /api/recommendations` | `GET /internal/recommendations` | `recommendations` / `300s` | Above + `priority`, `proposedAction` |
+
+## 7. Planned Endpoints (Upcoming Phases)
+
 - `GET /api/reports/export` — CSV/PDF policy exports

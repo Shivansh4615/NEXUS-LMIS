@@ -9,7 +9,7 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "test": "node --test tests/**/*.test.js",
-    "lint": "node --check src/server.js src/app.js src/config/env.js src/config/mongo.js src/repositories/systemMetadataRepository.js src/repositories/analyticsRepository.js src/services/analyticsService.js",
+    "lint": "node --check src/server.js src/app.js src/config/env.js src/config/mongo.js src/repositories/systemMetadataRepository.js src/repositories/analyticsRepository.js src/repositories/forecastRepository.js src/services/analyticsService.js src/services/intelligenceDecisionService.js src/controllers/decisionController.js src/routes/decisionRoutes.js src/validators/decisionValidator.js src/intelligence/timeSeriesPrep.js src/intelligence/forecastModels.js src/intelligence/evaluation.js src/intelligence/forecastEngine.js src/intelligence/gapEngine.js src/intelligence/alertEngine.js src/intelligence/recommendationEngine.js",
     "health:check": "node -e \"fetch('http://127.0.0.1:' + (process.env.INTELLIGENCE_SERVICE_PORT || 8081) + '/internal/health').then(async r => { console.log(await r.text()); process.exit(r.ok ? 0 : 1); }).catch(() => process.exit(1))\"",
     "health:ready": "node -e \"fetch('http://127.0.0.1:' + (process.env.INTELLIGENCE_SERVICE_PORT || 8081) + '/internal/ready').then(async r => { console.log(await r.text()); process.exit(r.ok ? 0 : 1); }).catch(() => process.exit(1))\""
   },
