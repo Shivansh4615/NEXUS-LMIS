@@ -13,7 +13,7 @@ Statistical forecasting and decision intelligence run inside **`backend/intellig
 - Flags statistical outliers using Modified Z-score (`|M| > 3.5` via MAD) without mutating raw observations.
 - Marks forecasts as `isRetrospective: true` whenever `trainingEndPeriod` precedes the current UTC calendar month (`2026-06` -> forecasts begin strictly at `2026-07`).
 
-## 3. Baseline Forecasting Models (`forecastModels.js`, `v1.0.0`)
+## 3. Baseline Forecasting Models (`forecastModels.js`, `v1.1.0`)
 
 | Model ID | Description | Minimum Obs. |
 | :--- | :--- | ---: |
@@ -25,28 +25,30 @@ Statistical forecasting and decision intelligence run inside **`backend/intellig
 
 All predictions are clamped to non-negative integers (`≥ 0`). Supported horizons: **`3` months** and **`6` months**. Series with fewer than **`6`** observations return `status: "insufficient_data"`.
 
-## 4. Rolling-Origin Evaluation & Prediction Intervals (`evaluation.js`)
+## 4. Rolling-Origin Evaluation & Exploratory Prediction Intervals (`evaluation.js`)
 
 - Method: `chronological_rolling_origin_1step` (expanding window, zero shuffling, zero future leakage; requires `≥ 9` observations).
+- **Model selection criterion:** lowest chronological **1-step-ahead** rolling-origin `RMSE` (`lowest_1step_rolling_origin_rmse`), breaking ties by lowest complexity rank.
+- **Multi-step evaluation (`h=3`, `h=6`):** `multiStepEvaluation` reports chronological rolling-origin `validationOrigins`, `MAE`, `RMSE`, `WAPE`, and `MAPE` separately for `h=1`, `h=3`, and `h=6` whenever sufficient rolling origins exist (`≥ 2`); otherwise `evaluated: false` and `null` (never fabricated). On `18`-month series with `minTrainSize=6`: **`h=1` has `12` origins, `h=3` has `10` origins, `h=6` has `7` origins**.
 - Metrics: `MAE`, `RMSE`, `WAPE`, `MAPE` (safe `null` when denominators are zero — never `NaN`/`Infinity`).
-- Model selection: lowest rolling-origin `RMSE`, breaking ties by lowest complexity rank.
-- Uncertainty intervals: approximate 90% residual-based interval (`point ± 1.6449 × residualStd × sqrt(h)`, clamped `≥ 0`) when the series has no calendar gaps, is non-zero, and yields `≥ 4` validation residuals; otherwise `lowerBound`/`upperBound` are explicitly `null`.
+- **Exploratory prediction intervals (`calibrated: false`, `isExploratory: true`):** `point ± 1.6449 × residualStd × sqrt(h)`, clamped `≥ 0`, returned only when the series has no calendar gaps, is non-zero, and yields `≥ 4` validation residuals (else `null`). **These are NOT calibrated 90% coverage intervals**; empirical coverage has not been verified and random-walk `sqrt(h)` scaling assumes i.i.d. normal homoscedastic errors.
 
 ## 5. Demand-Supply Gap Analysis (`gapEngine.js`)
 
 $$\text{Skill Gap} = \text{Job Demand Vacancies} - \text{Comparable Available Job Seekers}$$
 
-- Latest single-period `skilled_candidates.availableJobSeekersCount` is used (**monthly stocks are never summed as unique people**).
+- Monthly `job_postings` lack `expiryDate` (flow vs open stock unverified against point-in-time `availableJobSeekers`); every gap is therefore labeled `indicatorType: "heuristic_potential_mismatch_indicator"` with `measurementCompatibility.verifiedWorkerShortage: false`.
+- Latest single-period `skilled_candidates.availableJobSeekersCount` is used (**monthly stocks are never summed as unique people**); period misalignment and synthetic/real mixing are flagged explicitly.
 - `trainingSeatsAvailable`, `trainingEnrolled`, `trainingCompleted`, `trainingPlacements`, `certifiedCandidates`, `trainingGraduates`, `activelySeeking`, and `employedWorkers` remain strictly separate supporting metrics.
 - Forecast-horizon gaps (`basis=forecast`) explicitly state `supplyScenario: "constant-supply-assumption"`.
 - Heuristic classifications (`severe_shortage`, `moderate_shortage`, `mild_shortage`, `balanced`, `mild_oversupply`, `oversupply`) and `prioritizationScore` (`0.45 abs + 0.30 rel + 0.15 growth + 0.10 capacity`) are clearly marked `isHeuristicScore: true`.
 
 ## 6. Alerts & Advisory Recommendations (`alertEngine.js`, `recommendationEngine.js`, `v1.0.0`)
 
-- **7 deterministic alert types** (deduplicated via SHA-256 `alertId`): `SKILL_SHORTAGE`, `SKILL_OVERSUPPLY`, `RAPID_DEMAND_GROWTH`, `TRAINING_CAPACITY_GAP`, `STALE_DATA`, `FORECAST_UNCERTAINTY`, `INSUFFICIENT_DATA`. Thresholds are configurable heuristic defaults (`policySource: "heuristic_configurable_not_official_msde"`).
-- **Recommendations** are always flagged `advisoryOnly: true` and `requiresHumanPlannerReview: true`. When expanding training capacity, required incremental seats use observed pipeline yield:
+- **7 deterministic alert types** (deduplicated via SHA-256 `alertId`, `v1.1.0`): `SKILL_SHORTAGE`, `SKILL_OVERSUPPLY`, `RAPID_DEMAND_GROWTH`, `TRAINING_CAPACITY_GAP`, `STALE_DATA`, `FORECAST_UNCERTAINTY`, `INSUFFICIENT_DATA`. Thresholds are configurable heuristic defaults (`policySource: "heuristic_configurable_not_official_msde"`). All alerts carry `isVerifiedRealWorldEmergency: false`, `isRetrospective`, and `alertBasis`.
+- **Recommendations (`v1.1.0`)** are always flagged `advisoryOnly: true` and `requiresHumanPlannerReview: true`. When `0 ≤ completed ≤ enrolled`, `0 ≤ placements ≤ completed`, and `capacityPeriod === reportingPeriod`, a **conditional gross seat equivalent** (`seatEstimateType: "conditional_gross_seat_equivalent"`, `netsOutInFlightCohorts: false`) is computed using observed pipeline yield (`completionRate = completed / enrolled`, `placementRate = placements / completed`):
   $$\text{estimatedAdditionalSeats} = \left\lceil \frac{\text{gap}}{\text{completionRate} \times \text{placementRate}} \right\rceil$$
-  Missing completion/placement evidence falls back to qualitative guidance (`estimatedAdditionalSeats: null`) — never equating 1 seat with 1 placed worker.
+  Missing, period-misaligned, or anomalous (`> 100%`) completion/placement evidence falls back to qualitative guidance (`estimatedAdditionalSeats: null`) — never equating 1 seat with 1 placed worker.
 
 ## 7. API Contracts & Caching (Frontend Integration Ready)
 

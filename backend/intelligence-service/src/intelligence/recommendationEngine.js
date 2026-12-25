@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 
-export const RECOMMENDATION_RULE_VERSION = '1.0.0';
+export const RECOMMENDATION_RULE_VERSION = '1.1.0';
 
 function deterministicRecId(action, districtId, sectorId, tradeId, period) {
   const raw = [action, districtId, sectorId, tradeId, period || 'NA', RECOMMENDATION_RULE_VERSION].join('|');
@@ -41,22 +41,34 @@ export function generateRecommendationsFromAnalysis(entries = [], { now = new Da
     const period = gap?.reportingPeriod || forecast?.trainingEndPeriod || null;
     const isSynthetic = Boolean(gap?.isSynthetic ?? forecast?.isSynthetic ?? true);
 
-    const observedCompletionRate =
-      enrolled !== null && enrolled > 0 && completed !== null
-        ? Number(Math.min(1, completed / enrolled).toFixed(4))
-        : null;
+    const capacityPeriod = gap?.supportingMetrics?.capacityPeriod || null;
+    const capacityPeriodAligned = !capacityPeriod || !period ? false : capacityPeriod === period;
+    const validFunnelCounts =
+      enrolled !== null &&
+      enrolled > 0 &&
+      completed !== null &&
+      completed >= 0 &&
+      completed <= enrolled &&
+      placements !== null &&
+      placements >= 0 &&
+      placements <= completed;
+
+    const observedCompletionRate = validFunnelCounts
+      ? Number((completed / enrolled).toFixed(4))
+      : null;
     const observedPlacementRate =
-      completed !== null && completed > 0 && placements !== null
-        ? Number(Math.min(1, placements / completed).toFixed(4))
+      validFunnelCounts && completed > 0
+        ? Number((placements / completed).toFixed(4))
         : null;
     const effectiveYieldRate =
-      observedCompletionRate !== null && observedPlacementRate !== null
-        ? Number((observedCompletionRate * observedPlacementRate).toFixed(4))
+      validFunnelCounts && completed > 0
+        ? Number((placements / enrolled).toFixed(4))
         : null;
 
     let action = 'MONITOR_EMERGING_DEMAND';
     let priority = 'LOW';
     let estimatedAdditionalSeats = null;
+    let seatEstimateType = null;
     let explanation = '';
     const assumptions = ['Advisory heuristic recommendation requiring human planner review.'];
     const dataLimitations = [];
@@ -66,6 +78,12 @@ export function generateRecommendationsFromAnalysis(entries = [], { now = new Da
     }
     if (gap?.isForecast) {
       assumptions.push('Uses constant-supply-assumption for forecast-horizon gap evaluation.');
+    }
+    if (capacityPeriod && period && !capacityPeriodAligned) {
+      dataLimitations.push(`Training capacity period (${capacityPeriod}) does not match demand period (${period}).`);
+    }
+    if (enrolled !== null && completed !== null && placements !== null && !validFunnelCounts) {
+      dataLimitations.push('Anomalous training funnel counts (completed > enrolled or placements > completed); numerical seat target suppressed.');
     }
 
     if (!gap || gap.status === 'insufficient_data' || forecast?.status === 'insufficient_data') {
@@ -80,15 +98,18 @@ export function generateRecommendationsFromAnalysis(entries = [], { now = new Da
         explanation = `${tradeName || tradeId} in ${district || districtId} faces a ${gap.classification.replace('_', ' ')} (gap: ${gap.absoluteGap}), while seat utilization is ${Math.round((enrolled / trainingSeats) * 100)}%. Review mobilization and dropouts before expanding infrastructure.`;
       } else {
         action = 'EXPAND_TRAINING_CAPACITY';
-        if (effectiveYieldRate !== null && effectiveYieldRate > 0) {
-          // Account for observed completion × placement pipeline yield — never 1 seat = 1 worker
+        if (validFunnelCounts && capacityPeriodAligned && effectiveYieldRate !== null && effectiveYieldRate > 0) {
+          // Account for observed completion × placement-per-completed yield (= placements / enrolled)
+          // Never equates 1 seat = 1 placed worker; explicitly labeled conditional gross seat equivalent
           estimatedAdditionalSeats = Math.ceil(gap.absoluteGap / effectiveYieldRate);
-          explanation = `${tradeName || tradeId} in ${district || districtId} shows a projected gap of ${gap.absoluteGap}. Accounting for observed completion (${(observedCompletionRate * 100).toFixed(1)}%) × placement (${(observedPlacementRate * 100).toFixed(1)}%) yield (${(effectiveYieldRate * 100).toFixed(1)}%), closing the gap would require approximately ${estimatedAdditionalSeats} incremental seats (assuming training lead time is accommodated).`;
+          seatEstimateType = 'conditional_gross_seat_equivalent';
+          explanation = `${tradeName || tradeId} in ${district || districtId} shows a projected mismatch of ${gap.absoluteGap}. Using observed completion (${(observedCompletionRate * 100).toFixed(2)}%, denominator=enrolled) × placement (${(observedPlacementRate * 100).toFixed(2)}%, denominator=completed) yield (${(effectiveYieldRate * 100).toFixed(2)}%), a conditional gross seat equivalent is ${estimatedAdditionalSeats} seats (does NOT net out in-flight enrolled cohorts or batch lead time).`;
           assumptions.push('Assumes historical completion and placement rates hold constant across incremental batches.');
           assumptions.push('Does not equate 1 training seat with 1 placed worker.');
+          dataLimitations.push('Does not net out expected graduates from currently enrolled cohorts or training lead time relative to the forecast horizon.');
         } else {
-          explanation = `${tradeName || tradeId} in ${district || districtId} shows a projected shortage (gap: ${gap.absoluteGap}). Qualitative expansion review recommended; numerical seat target omitted due to missing completion/placement rate evidence.`;
-          dataLimitations.push('Missing observed completion or placement rate; numerical seat target omitted.');
+          explanation = `${tradeName || tradeId} in ${district || districtId} shows a projected shortage indicator (gap: ${gap.absoluteGap}). Qualitative expansion review recommended; numerical seat target omitted due to missing, misaligned, or invalid completion/placement evidence.`;
+          dataLimitations.push('Missing, period-misaligned, or invalid completion/placement evidence; numerical seat target omitted.');
         }
       }
     } else if (gap.classification === 'oversupply') {
@@ -126,12 +147,18 @@ export function generateRecommendationsFromAnalysis(entries = [], { now = new Da
       existingTrainingCapacity: trainingSeats,
       estimatedGap: gap?.absoluteGap ?? null,
       estimatedAdditionalSeats,
+      seatEstimateType,
       proposedAction: action,
       explanation,
       supportingMetrics: {
         observedCompletionRate,
+        completionRateDenominator: 'enrolledCandidates',
         observedPlacementRate,
+        placementRateDenominator: 'completedCandidates',
         effectiveYieldRate,
+        netsOutInFlightCohorts: false,
+        capacityPeriod,
+        capacityPeriodAligned,
         trainingEnrolled: enrolled,
         trainingCompleted: completed,
         trainingPlacements: placements,

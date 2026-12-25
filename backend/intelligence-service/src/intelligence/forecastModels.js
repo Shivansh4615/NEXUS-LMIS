@@ -1,4 +1,4 @@
-export const FORECAST_MODEL_VERSION = '1.0.0';
+export const FORECAST_MODEL_VERSION = '1.1.0';
 
 export const MODEL_SPECS = Object.freeze([
   {

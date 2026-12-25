@@ -120,10 +120,22 @@ export class IntelligenceDecisionService {
           null
       };
 
+      const supplyPeriod =
+        group.latestSupply?.reportingPeriod || group.latestHistoricalRow?.reportingPeriod || null;
+      const demandPeriod = group.latestHistoricalRow?.reportingPeriod || null;
+      const supplyHasSynthetic = Boolean(
+        group.latestSupply?.hasSynthetic ?? group.latestHistoricalRow?.isSynthetic
+      );
+      const hasMixedProvenance =
+        Boolean(forecast.isSynthetic) !== supplyHasSynthetic ||
+        (Array.isArray(forecast.sourceTypes) && forecast.sourceTypes.length > 1);
+
       const observedGap = computeSkillGap({
         demandVacancies: currentDemand,
         availableJobSeekers,
-        reportingPeriod: group.latestHistoricalRow?.reportingPeriod || null,
+        reportingPeriod: demandPeriod,
+        supplyPeriod,
+        hasMixedProvenance,
         isForecast: false,
         supplyScenario: 'observed',
         demandGrowthPct,
@@ -136,6 +148,8 @@ export class IntelligenceDecisionService {
             demandVacancies: lastPred.predictedDemand,
             availableJobSeekers,
             reportingPeriod: lastPred.period,
+            supplyPeriod,
+            hasMixedProvenance,
             isForecast: true,
             supplyScenario: 'constant-supply-assumption',
             demandGrowthPct,

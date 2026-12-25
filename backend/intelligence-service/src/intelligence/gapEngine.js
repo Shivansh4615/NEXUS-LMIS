@@ -23,6 +23,8 @@ export function computeSkillGap({
   demandVacancies,
   availableJobSeekers,
   reportingPeriod = null,
+  supplyPeriod = null,
+  hasMixedProvenance = false,
   isForecast = false,
   supplyScenario = isForecast ? 'constant-supply-assumption' : 'observed',
   demandGrowthPct = null,
@@ -30,6 +32,19 @@ export function computeSkillGap({
   isSynthetic = true,
   thresholds = DEFAULT_GAP_THRESHOLDS
 }) {
+  const periodAligned =
+    isForecast || !reportingPeriod || !supplyPeriod ? null : reportingPeriod === supplyPeriod;
+  const measurementCompatibility = {
+    demandUnit: 'monthly_job_vacancies_expiry_unknown',
+    supplyUnit: 'available_job_seekers_point_in_time_stock',
+    demandPeriod: reportingPeriod,
+    supplyPeriod: supplyPeriod || reportingPeriod,
+    periodAligned,
+    provenanceCompatible: !hasMixedProvenance,
+    verifiedWorkerShortage: false,
+    note:
+      'Monthly job_postings lack expiryDate, so vacancy flow vs open stock is not strictly verified against point-in-time availableJobSeekers. Treat as a heuristic potential mismatch indicator.'
+  };
   if (
     typeof demandVacancies !== 'number' ||
     !Number.isFinite(demandVacancies) ||
@@ -49,6 +64,8 @@ export function computeSkillGap({
       relativeGapPct: null,
       demandToSupplyRatio: null,
       classification: 'insufficient_data',
+      indicatorType: 'heuristic_potential_mismatch_indicator',
+      measurementCompatibility,
       prioritizationScore: null,
       isHeuristicScore: true,
       limitations: ['Comparable demand or availableJobSeekers figure missing or invalid'],
@@ -123,11 +140,21 @@ export function computeSkillGap({
     limitations.push('Uses constant-supply-assumption holding latest observed availableJobSeekers fixed.');
   }
 
+  if (periodAligned === false) {
+    limitations.push(`Demand period (${reportingPeriod}) differs from supply period (${supplyPeriod}).`);
+  }
+  if (hasMixedProvenance) {
+    limitations.push('Demand and supply mix synthetic and non-synthetic sources.');
+  }
+  limitations.push('Indicative potential mismatch only — not a verified real-world worker shortage.');
+
   return {
     status: 'ok',
     reportingPeriod,
     isForecast,
     supplyScenario,
+    indicatorType: 'heuristic_potential_mismatch_indicator',
+    measurementCompatibility,
     demandVacancies,
     comparableAvailableSupply: availableJobSeekers,
     absoluteGap,

@@ -139,6 +139,7 @@ export function prepareMonthlyTimeSeries(rawRows = [], { now = new Date() } = {}
     hasGaps: missingPeriods.length > 0,
     missingPeriods,
     duplicatePeriods: [...new Set(duplicatePeriods)].sort(),
+    duplicateHandlingStrategy: 'retain_first_ordered_row_and_flag',
     invalidCount,
     zeroCount,
     isConstant,

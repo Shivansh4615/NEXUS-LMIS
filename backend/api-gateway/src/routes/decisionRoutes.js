@@ -18,7 +18,7 @@ export const DECISION_ALLOWED_ROLES = Object.freeze([
   ROLES.TRAINING_PROVIDER
 ]);
 
-const ENGINE_CACHE_VERSION = 'm1.0.0_r1.0.0';
+const ENGINE_CACHE_VERSION = 'm1.1.0_r1.1.0';
 
 function versionedFilterExtractor(tag) {
   return (req) => ({

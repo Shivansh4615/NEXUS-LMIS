@@ -90,14 +90,20 @@ export function generateDemandForecast({
       selectionReason = evalResult.reason;
       evaluationSummary = {
         method: 'chronological_rolling_origin_1step',
+        selectionCriterion: evalResult.selectionCriterion,
         validationObservations: evalResult.selectedMetrics.validationObservations,
+        validationOrigins: evalResult.selectedMetrics.validationOrigins,
         mae: evalResult.selectedMetrics.mae,
         rmse: evalResult.selectedMetrics.rmse,
         wape: evalResult.selectedMetrics.wape,
         mape: evalResult.selectedMetrics.mape,
         residualStd: evalResult.selectedMetrics.residualStd,
         baselineNaiveRmse: baselineMetrics?.rmse ?? null,
-        notes: evalResult.selectedMetrics.notes
+        multiStepEvaluation: evalResult.multiStepEvaluation,
+        notes: [
+          ...evalResult.selectedMetrics.notes,
+          'Model selection uses 1-step-ahead rolling-origin RMSE; multi-step errors (h=3, h=6) are reported separately and may differ.'
+        ]
       };
     } else {
       selectedModelId = 'moving-average';
@@ -142,13 +148,24 @@ export function generateDemandForecast({
   const uncertainty = canComputeIntervals
     ? {
         supported: true,
-        confidenceLevel: 0.9,
-        intervalMethod: 'rolling_origin_residual_normal_scaled',
-        description: '90% approximate interval: point ± 1.6449 × residualStd × sqrt(h), clamped to ≥ 0.'
+        nominalLevel: 0.9,
+        calibrated: false,
+        isExploratory: true,
+        empiricalCoverageEvaluated: false,
+        residualSampleSize: evaluationSummary.validationObservations,
+        degreesOfFreedom: Math.max(1, evaluationSummary.validationObservations - 1),
+        intervalMethod: 'nominal_residual_normal_exploratory',
+        description:
+          'Exploratory nominal residual-based interval (NOT calibrated 90% coverage): point ± 1.6449 × residualStd × sqrt(h), clamped to ≥ 0. Assumes i.i.d. normal homoscedastic errors and random-walk multi-step variance scaling; empirical coverage has not been verified.'
       }
     : {
         supported: false,
-        confidenceLevel: null,
+        nominalLevel: null,
+        calibrated: false,
+        isExploratory: true,
+        empiricalCoverageEvaluated: false,
+        residualSampleSize: evaluationSummary?.validationObservations ?? 0,
+        degreesOfFreedom: null,
         intervalMethod: 'unavailable',
         reason: prep.hasGaps
           ? 'Missing calendar periods detected in series; reliable residual intervals unavailable'

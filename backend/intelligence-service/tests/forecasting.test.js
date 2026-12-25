@@ -123,6 +123,14 @@ describe('Day 9 Forecasting Models & Rolling-Origin Evaluation', () => {
     assert.equal(f3.isRetrospective, true);
     assert.deepEqual(f3.predictions.map((p) => p.period), ['2026-07', '2026-08', '2026-09']);
     assert.equal(f3.uncertainty.supported, true);
+    assert.equal(f3.uncertainty.calibrated, false);
+    assert.equal(f3.uncertainty.isExploratory, true);
+    assert.equal(f3.uncertainty.empiricalCoverageEvaluated, false);
+    assert.equal(f3.evaluation.selectionCriterion, 'lowest_1step_rolling_origin_rmse');
+    assert.equal(f3.evaluation.multiStepEvaluation.h3.evaluated, true);
+    assert.equal(f3.evaluation.multiStepEvaluation.h6.evaluated, true);
+    assert.ok(f3.evaluation.multiStepEvaluation.h3.validationOrigins >= 8);
+    assert.ok(f3.evaluation.multiStepEvaluation.h6.validationOrigins >= 5);
     for (const p of f3.predictions) {
       assert.ok(p.lowerBound >= 0);
       assert.ok(p.lowerBound <= p.predictedDemand);
@@ -296,6 +304,8 @@ describe('Day 9 Gap Analysis, Alerts & Recommendations', () => {
     assert.ok(types.has('FORECAST_UNCERTAINTY'));
     assert.ok(types.has('INSUFFICIENT_DATA'));
     assert.equal(alerts[0].severity, 'CRITICAL');
+    assert.equal(alerts[0].isVerifiedRealWorldEmergency, false);
+    assert.equal(alerts[0].alertBasis, 'synthetic_pilot_indicator');
     assert.equal(new Set(alerts.map((a) => a.alertId)).size, alerts.length);
   });
 
@@ -320,6 +330,7 @@ describe('Day 9 Gap Analysis, Alerts & Recommendations', () => {
           reportingPeriod: '2026-06',
           supportingMetrics: {
             currentObservedDemand: 90,
+            capacityPeriod: '2026-06',
             trainingSeatsAvailable: 40,
             trainingEnrolled: 40,
             trainingCompleted: 32, // 0.80 completion
@@ -331,8 +342,54 @@ describe('Day 9 Gap Analysis, Alerts & Recommendations', () => {
     ]);
     assert.equal(withYield[0].proposedAction, 'EXPAND_TRAINING_CAPACITY');
     assert.equal(withYield[0].estimatedAdditionalSeats, 84);
+    assert.equal(withYield[0].seatEstimateType, 'conditional_gross_seat_equivalent');
+    assert.equal(withYield[0].supportingMetrics.netsOutInFlightCohorts, false);
+    assert.equal(withYield[0].supportingMetrics.completionRateDenominator, 'enrolledCandidates');
+    assert.equal(withYield[0].supportingMetrics.placementRateDenominator, 'completedCandidates');
     assert.equal(withYield[0].advisoryOnly, true);
     assert.equal(withYield[0].requiresHumanPlannerReview, true);
+
+    // Anomalous funnel counts (>100%) must suppress numerical seat targets
+    const badFunnel = generateRecommendationsFromAnalysis([
+      {
+        ...base,
+        gap: computeSkillGap({
+          demandVacancies: 100,
+          availableJobSeekers: 50,
+          reportingPeriod: '2026-06',
+          supportingMetrics: {
+            capacityPeriod: '2026-06',
+            trainingSeatsAvailable: 40,
+            trainingEnrolled: 40,
+            trainingCompleted: 50,
+            trainingPlacements: 30
+          }
+        }),
+        forecast: { status: 'ok', horizonMonths: 3, isSynthetic: true }
+      }
+    ]);
+    assert.equal(badFunnel[0].estimatedAdditionalSeats, null);
+
+    // Period misalignment between capacity and demand must suppress numerical seat targets
+    const misalignedCap = generateRecommendationsFromAnalysis([
+      {
+        ...base,
+        gap: computeSkillGap({
+          demandVacancies: 100,
+          availableJobSeekers: 50,
+          reportingPeriod: '2026-06',
+          supportingMetrics: {
+            capacityPeriod: '2026-03',
+            trainingSeatsAvailable: 40,
+            trainingEnrolled: 40,
+            trainingCompleted: 32,
+            trainingPlacements: 24
+          }
+        }),
+        forecast: { status: 'ok', horizonMonths: 3, isSynthetic: true }
+      }
+    ]);
+    assert.equal(misalignedCap[0].estimatedAdditionalSeats, null);
 
     const noYield = generateRecommendationsFromAnalysis([
       {

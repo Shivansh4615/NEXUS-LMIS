@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 
-export const ALERT_RULE_VERSION = '1.0.0';
+export const ALERT_RULE_VERSION = '1.1.0';
 
 export const DEFAULT_ALERT_THRESHOLDS = Object.freeze({
   shortageCriticalRatio: 5.0,
@@ -59,7 +59,13 @@ export function generateAlertsFromAnalysis(
     const period = gap?.reportingPeriod || forecast?.trainingEndPeriod || null;
     const baseGeo = { stateId, state, districtId, district, sectorId, sectorName, tradeId, tradeName, reportingPeriod: period };
     const isSynthetic = Boolean(gap?.isSynthetic ?? forecast?.isSynthetic ?? true);
+    const isRetrospective = Boolean(forecast?.isRetrospective);
     const prov = { isSynthetic, sourceTypes: forecast?.sourceTypes || ['synthetic_demo'] };
+    const alertFraming = {
+      isVerifiedRealWorldEmergency: false,
+      isRetrospective,
+      alertBasis: isSynthetic ? 'synthetic_pilot_indicator' : 'ingested_data_indicator'
+    };
 
     if (!gap || gap.status === 'insufficient_data' || forecast?.status === 'insufficient_data') {
       const id = deterministicAlertId('INSUFFICIENT_DATA', districtId, sectorId, tradeId, period);
@@ -71,6 +77,7 @@ export function generateAlertsFromAnalysis(
         triggeringMetrics: { observations: forecast?.observations ?? 0 },
         explanation: `Insufficient chronological observations for ${tradeName || tradeId} in ${district || districtId} to produce validated forecasts or gap rankings.`,
         recommendedNextAction: 'Improve monthly district-trade reporting coverage before making seat allocation decisions.',
+        ...alertFraming,
         dataProvenance: prov,
         isSynthetic
       });
@@ -102,6 +109,7 @@ export function generateAlertsFromAnalysis(
         },
         explanation: `Demand (${gap.demandVacancies} vacancies) exceeds comparable available job seekers (${gap.comparableAvailableSupply}) by ${gap.absoluteGap} (${gap.classification}) in ${district || districtId} for ${tradeName || tradeId}.`,
         recommendedNextAction: 'Review training seat capacity, placement conversion, and employer demand persistence.',
+        ...alertFraming,
         dataProvenance: prov,
         isSynthetic
       });
@@ -121,6 +129,7 @@ export function generateAlertsFromAnalysis(
         },
         explanation: `Available job seekers (${gap.comparableAvailableSupply}) exceed observed job vacancies (${gap.demandVacancies}) by ${Math.abs(gap.absoluteGap)} for ${tradeName || tradeId} in ${district || districtId}.`,
         recommendedNextAction: 'Audit batch intake against employer absorption before approving additional training seats.',
+        ...alertFraming,
         dataProvenance: prov,
         isSynthetic
       });
@@ -137,6 +146,7 @@ export function generateAlertsFromAnalysis(
         triggeringMetrics: { demandGrowthPct: gap.demandGrowthPct, horizonMonths: forecast?.horizonMonths ?? 3 },
         explanation: `Forecast demand grows ${gap.demandGrowthPct}% over the ${forecast?.horizonMonths ?? 3}-month horizon for ${tradeName || tradeId} in ${district || districtId}.`,
         recommendedNextAction: 'Monitor emerging demand and assess instructor/equipment readiness.',
+        ...alertFraming,
         dataProvenance: prov,
         isSynthetic
       });
@@ -153,6 +163,7 @@ export function generateAlertsFromAnalysis(
         triggeringMetrics: { demandVacancies: gap.demandVacancies, trainingSeatsAvailable: seats },
         explanation: `Job vacancies (${gap.demandVacancies}) exceed monthly training seat capacity (${seats}) for ${tradeName || tradeId} in ${district || districtId}.`,
         recommendedNextAction: 'Evaluate expanding batch utilization or reallocating underutilized seats.',
+        ...alertFraming,
         dataProvenance: prov,
         isSynthetic
       });
@@ -171,6 +182,7 @@ export function generateAlertsFromAnalysis(
         },
         explanation: `Latest observation (${forecast.trainingEndPeriod}) is ${forecast.monthsSinceLastObservation} months behind the current calendar month.`,
         recommendedNextAction: 'Ingest fresher reporting periods before committing operational budgets.',
+        ...alertFraming,
         dataProvenance: prov,
         isSynthetic
       });
@@ -186,6 +198,7 @@ export function generateAlertsFromAnalysis(
         triggeringMetrics: { wape: forecast.evaluation.wape, model: forecast.model },
         explanation: `Rolling-origin WAPE (${forecast.evaluation.wape}%) exceeds ${thresholds.highUncertaintyWapePct}% threshold for ${tradeName || tradeId} in ${district || districtId}.`,
         recommendedNextAction: 'Interpret point forecasts cautiously and review historical volatility.',
+        ...alertFraming,
         dataProvenance: prov,
         isSynthetic
       });
