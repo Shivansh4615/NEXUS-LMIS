@@ -115,7 +115,12 @@ export class IntelligenceDecisionService {
         observedSupplyScenario = 'observed';
         supplySource = 'historical_demand_snapshot';
         supplyHasSynthetic = Boolean(group.latestHistoricalRow?.isSynthetic);
-      } else if (typeof group.latestSupply?.availableJobSeekers === 'number') {
+      } else if (
+        Boolean(latestSupplyPeriod) &&
+        Boolean(demandPeriod) &&
+        latestSupplyPeriod < demandPeriod &&
+        typeof group.latestSupply?.availableJobSeekers === 'number'
+      ) {
         availableJobSeekers = group.latestSupply.availableJobSeekers;
         supplyPeriod = latestSupplyPeriod;
         observedSupplyScenario = 'prior-period-constant-supply-assumption';

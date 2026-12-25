@@ -78,6 +78,8 @@ export function generateRecommendationsFromAnalysis(entries = [], { now = new Da
     }
     if (gap?.isForecast) {
       assumptions.push('Uses constant-supply-assumption for forecast-horizon gap evaluation.');
+    } else if (gap?.supplyScenario === 'prior-period-constant-supply-assumption') {
+      assumptions.push(`Uses prior-period-constant-supply-assumption (supplyPeriod=${gap?.supportingMetrics?.supplyPeriod || 'unknown'} < demandPeriod=${period || 'unknown'}).`);
     }
     if (capacityPeriod && period && !capacityPeriodAligned) {
       dataLimitations.push(`Training capacity period (${capacityPeriod}) does not match demand period (${period}).`);
@@ -146,6 +148,8 @@ export function generateRecommendationsFromAnalysis(entries = [], { now = new Da
       comparableCandidateSupply: comparableSupply,
       existingTrainingCapacity: trainingSeats,
       estimatedGap: gap?.absoluteGap ?? null,
+      supplyScenario: gap?.supplyScenario || null,
+      supplySource: gap?.supportingMetrics?.supplySource || null,
       estimatedAdditionalSeats,
       seatEstimateType,
       proposedAction: action,

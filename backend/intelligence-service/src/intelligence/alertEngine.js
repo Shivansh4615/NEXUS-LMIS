@@ -64,6 +64,8 @@ export function generateAlertsFromAnalysis(
     const alertFraming = {
       isVerifiedRealWorldEmergency: false,
       isRetrospective,
+      supplyScenario: gap?.supplyScenario || null,
+      supplySource: gap?.supportingMetrics?.supplySource || null,
       alertBasis: isSynthetic ? 'synthetic_pilot_indicator' : 'ingested_data_indicator'
     };
 

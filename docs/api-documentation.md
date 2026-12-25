@@ -174,6 +174,9 @@ All endpoints require Bearer JWT (`admin`, `planner`, `analyst`, or `training_pr
 | `GET /api/alerts` | `GET /internal/alerts` | `alerts` / `300s` | Above + `severity`, `alertType` |
 | `GET /api/recommendations` | `GET /internal/recommendations` | `recommendations` / `300s` | Above + `priority`, `proposedAction` |
 
+- `GET /api/analytics/gaps` / `shortages` / `oversupply` responses include `indicatorType` (`"heuristic_potential_mismatch_indicator"`), `supplyScenario` (`"observed"` | `"prior-period-constant-supply-assumption"` | `"constant-supply-assumption"`), `supportingMetrics.supplySource` (`"skilled_candidates"` | `"historical_demand_snapshot"` | `"skilled_candidates_prior_period"` | `"unavailable"`), and `measurementCompatibility` (`periodAligned`, `provenanceCompatible`, `verifiedWorkerShortage: false`). Supply rows **later than** `demandPeriod` are never used as prior-period fallbacks, and genuine `0` supply never falls back.
+- `GET /api/alerts` and `GET /api/recommendations` propagate `supplyScenario`, `supplySource`, `isRetrospective`, `isSynthetic`, and explicit disclaimers (`isVerifiedRealWorldEmergency: false`, `advisoryOnly: true`, `requiresHumanPlannerReview: true`, `seatEstimateType: "conditional_gross_seat_equivalent"` | `null`, `netsOutInFlightCohorts: false`).
+
 ## 7. Planned Endpoints (Upcoming Phases)
 
 - `GET /api/reports/export` — CSV/PDF policy exports
