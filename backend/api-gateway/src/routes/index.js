@@ -3,6 +3,7 @@ import { env } from '../config/env.js';
 import { getGatewayDb } from '../config/mongo.js';
 import { createAnalyticsController } from '../controllers/analyticsController.js';
 import { createAuthController } from '../controllers/authController.js';
+import { createDecisionController } from '../controllers/decisionController.js';
 import { createIngestionController } from '../controllers/ingestionController.js';
 import { applyDay6AuthMigration } from '../db/authMigration.js';
 import { createAuthenticateMiddleware } from '../middleware/authenticate.js';
@@ -28,6 +29,7 @@ import { IntelligenceProxyService } from '../services/intelligenceProxyService.j
 import { TokenService } from '../services/tokenService.js';
 import { createAnalyticsRouter } from './analyticsRoutes.js';
 import { createAuthRouter } from './authRoutes.js';
+import { createDecisionRouter } from './decisionRoutes.js';
 import healthRoutes from './healthRoutes.js';
 import { createIngestionRouter } from './ingestionRoutes.js';
 
@@ -125,6 +127,8 @@ export function createApiRouter(authOverrides = {}) {
     authOverrides.intelligenceProxy || new IntelligenceProxyService();
   const analyticsController =
     authOverrides.analyticsController || createAnalyticsController(intelligenceProxy);
+  const decisionController =
+    authOverrides.decisionController || createDecisionController(intelligenceProxy);
   const analyticsRateLimiter =
     authOverrides.analyticsRateLimiter || createAnalyticsRateLimiter(authOverrides.analyticsRateLimitOptions);
   const ingestionRateLimiter =
@@ -138,6 +142,15 @@ export function createApiRouter(authOverrides = {}) {
       authenticate: authContext.authenticate,
       ingestionController,
       ingestionRateLimiter
+    })
+  );
+  router.use(
+    '/',
+    createDecisionRouter({
+      authenticate: authContext.authenticate,
+      decisionController,
+      cacheService,
+      analyticsRateLimiter
     })
   );
   router.use(

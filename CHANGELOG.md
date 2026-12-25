@@ -2,6 +2,16 @@
 
 All notable changes to **NEXUS LMIS** are documented in this file.
 
+## [0.9.0] - Day 9: Forecasting, Demand-Supply Gaps, Alerts & Training Recommendations
+
+### Added
+- Pure-JavaScript forecasting & decision engine inside `backend/intelligence-service/src/intelligence/` (`timeSeriesPrep.js`, `forecastModels.js`, `evaluation.js`, `forecastEngine.js`, `gapEngine.js`, `alertEngine.js`, `recommendationEngine.js`) per `ADR-015` (deferring Python microservice until `≥24–36` months of real data exist).
+- Five explainable baselines (`naive`, `moving-average`, `ses`, `linear-trend`, `holt-trend` damped `φ=0.90`) for 3- and 6-month horizons with chronological rolling-origin validation (`MAE`, `RMSE`, `WAPE`, safe `MAPE`), non-negative clamping, retrospective cutoff flags (`isRetrospective: true`), and 90% residual-based prediction intervals (explicit `null` when unsupported).
+- Strictly comparable gap engine (`jobDemandVacancies - availableJobSeekers`, keeping training seats, certified candidates, graduates, actively seeking, and employed workers separate; `constant-supply-assumption` for forecast gaps), deterministic shortage/oversupply ranking, 7 deduplicated alert rules (`alertRuleVersion: 1.0.0`), and advisory training recommendations (`advisoryOnly: true`, `requiresHumanPlannerReview: true`) using observed completion × placement yield.
+- `ForecastRepository`, `IntelligenceDecisionService`, `decisionValidator`, `decisionController`, and 8 `/internal/*` endpoints in `backend/intelligence-service`, proxied via JWT-authenticated, RBAC-protected, rate-limited, Redis-cached Gateway endpoints (`/api/forecasts`, `/api/forecasts/demand`, `/api/forecasts/models`, `/api/analytics/gaps`, `/api/analytics/shortages`, `/api/analytics/oversupply`, `/api/alerts`, `/api/recommendations`).
+- Extended Redis cache scopes and post-ingestion invalidation (`gaps`, `alerts`, `recommendations` alongside `forecast`) across `backend/api-gateway` and `backend/ingestion-service`.
+- 12 new offline unit & API tests (`113/113` total: `52/52` ingestion, `22/22` intelligence, `37/37` api-gateway, `2/2` frontend), `docs/forecasting-methodology.md`, `ADR-015`, and updated `docs/api-documentation.md`, `docs/development-roadmap.md`, and `README.md`.
+
 ## [0.8.0] - Day 8: Redis Caching, Distributed Rate Limiting & Intelligence Aggregation APIs
 
 ### Added

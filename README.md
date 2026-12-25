@@ -37,7 +37,7 @@ India's skilling ecosystem trains lakhs of candidates every year across ITIs, PM
 | **Auth & RBAC** | `bcryptjs` local registration/login, Google OAuth 2.0 ID-token verification (`google-auth-library`), HS256 JWT access + SHA-256 rotating refresh tokens (`HttpOnly`), `users` & `refresh_tokens` MongoDB collections/indexes, RBAC (`admin`, `planner`, `analyst`, `training_provider`), targeted rate limiting (`docs/api-documentation.md`) | **Implemented (Day 6)** |
 | **Redis Caching & Rate Limiting** | Official `redis` singleton client, versioned `nexus:v1:*` namespace caching (`INCR` post-ingestion invalidation, zero `KEYS *`), single-flight stampede guard, Lua-atomic distributed rate limiting (`auth`, `ingestion`, `analytics_read`, `api`) with bounded memory fallback (`docs/redis-caching.md`) | **Implemented (Day 8)** |
 | **Intelligence Aggregation APIs** | 8 MongoDB aggregation pipeline endpoints (`/internal/overview`, `/geography`, `/geography/:stateId/districts`, `/districts/:districtId`, `/sectors`, `/sectors/:sectorId`, `/trades`, `/trades/:tradeId`) proxied via cached Gateway `/api/analytics/*` routes | **Implemented (Day 8)** |
-| **Forecasting & Gap Engine** | Time-series demand forecasting, gap index, trade/district ranking, seat recommendations | Planned (Day 9) |
+| **Forecasting & Gap Engine** | Baseline time-series forecasting (`naive`, `moving-average`, `ses`, `linear-trend`, `holt-trend`, 3m/6m horizons) with rolling-origin evaluation, 90% residual intervals, comparable demand-supply gaps, 7 alert rules, advisory recommendations, and cached authenticated Gateway APIs ([forecasting-methodology.md](docs/forecasting-methodology.md)) | **Implemented (Day 9)** |
 | **Observability** | Prometheus metrics scraping & Grafana dashboards | Planned (config placeholders added) |
 
 ## 4. Technology Stack
@@ -191,13 +191,14 @@ Currently implemented endpoints (`docs/api-documentation.md`):
 - `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/google`, `POST /api/auth/refresh`, `POST /api/auth/logout`, `GET /api/auth/me` — Day 6 JWT, refresh rotation, RBAC & Google OAuth authentication APIs.
 - `POST /api/ingestion/requests`, `GET /api/ingestion/events/:eventId`, `GET /api/ingestion/health` — Day 7 RBAC-protected Kafka ingestion request trigger, event status lookup, and Kafka broker health check.
 - `GET /api/analytics/{overview,geography,sectors,trades}` (+ `/geography/:stateId/districts`, `/districts/:districtId`, `/sectors/:sectorId`, `/trades/:tradeId`) — Day 8 cached Intelligence Service MongoDB aggregations with `X-Cache` & distributed Redis rate limiting.
+- `GET /api/forecasts/models`, `GET /api/forecasts`, `GET /api/forecasts/demand`, `GET /api/analytics/{gaps,shortages,oversupply}`, `GET /api/alerts`, `GET /api/recommendations` — Day 9 JWT-protected forecasting, demand-supply gap, alert, and advisory recommendation APIs (`docs/forecasting-methodology.md`).
 - `GET /internal/health` & `GET /internal/ready` (`intelligence-service`, port `8081`) — Internal service liveness & MongoDB readiness.
 
 Full API contracts and planned domain routes are tracked in [docs/api-documentation.md](docs/api-documentation.md).
 
 ## 10. Development Roadmap
 
-The project follows the compressed roadmap (**Days 1–8 completed**: foundation, data collection, normalisation, MongoDB hardening, dev environment, auth/RBAC/Google OAuth 2.0, Kafka event-driven ingestion, and Redis caching/rate limiting/Intelligence aggregation APIs; **Days 9–12 remaining**: Day 9 forecasting/gap/alerts/recommendations, Day 10 React national dashboard, Day 11 India map/district drilldown/Google Sign-In UI, Day 12 final integration/observability/demo). See [docs/development-roadmap.md](docs/development-roadmap.md) and [docs/architecture/language-strategy.md](docs/architecture/language-strategy.md).
+The project follows the compressed roadmap (**Days 1–9 completed**: foundation, data collection, normalisation, MongoDB hardening, dev environment, auth/RBAC/Google OAuth 2.0, Kafka event-driven ingestion, Redis caching/rate limiting/Intelligence aggregation APIs, and statistical forecasting/gaps/alerts/recommendations; **Days 10–12 remaining**: Day 10 React national dashboard, Day 11 India map/district drilldown/Google Sign-In UI, Day 12 final integration/observability/demo). See [docs/development-roadmap.md](docs/development-roadmap.md) and [docs/architecture/language-strategy.md](docs/architecture/language-strategy.md).
 
 ## 11. Contribution Guidelines
 
