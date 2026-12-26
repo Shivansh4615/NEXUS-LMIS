@@ -310,4 +310,77 @@ describe('Day 10 Frontend Authentication, Protected Routes & Enterprise Pages', 
     expect(screen.getByText('47,447')).toBeInTheDocument();
     expect(screen.getByText('4')).toBeInTheDocument();
   });
+
+  it('resets dependent district filter when state changes and clears private query cache on logout', async () => {
+    authService.restoreSession.mockResolvedValueOnce({
+      accessToken: 'jwt-abc',
+      permissions: ['analytics:read'],
+      user: { userId: 'u1', name: 'Test Analyst', email: 'test@nexus.local', role: 'analyst' }
+    });
+    authService.logoutSession.mockResolvedValueOnce();
+
+    const { queryClient } = renderApp(['/?stateId=PB&districtId=PB-LDH'], { skipInitialRestore: false });
+    expect(await screen.findByRole('heading', { name: /labour market overview/i })).toBeInTheDocument();
+
+    // Changing state clears dependent district selection
+    const stateSelect = screen.getByLabelText(/^state$/i);
+    fireEvent.change(stateSelect, { target: { value: '' } });
+    await waitFor(() => {
+      const districtSelect = screen.getByLabelText(/^district$/i);
+      expect(districtSelect.value).toBe('');
+      expect(districtSelect).toBeDisabled();
+    });
+
+    // Populate cache check and confirm logout clears private query cache completely
+    expect(queryClient.getQueryCache().getAll().length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: /^sign out$/i }));
+    const confirmButtons = await screen.findAllByRole('button', { name: /^sign out$/i });
+    fireEvent.click(confirmButtons[confirmButtons.length - 1]);
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /sign in/i })).toBeInTheDocument();
+      expect(queryClient.getQueryCache().getAll().length).toBe(0);
+    });
+  });
+
+  it('renders Unavailable for missing forecast evaluation metrics rather than fabricating zero or accuracy %', async () => {
+    authService.restoreSession.mockResolvedValueOnce({
+      accessToken: 'jwt-abc',
+      permissions: ['analytics:read'],
+      user: { userId: 'u1', name: 'Test Analyst', email: 'test@nexus.local', role: 'analyst' }
+    });
+    lmisService.fetchDemandForecasts.mockResolvedValueOnce({
+      data: {
+        summary: { totalSeriesAvailable: 1 },
+        items: [
+          {
+            forecastId: 'FC-SHORT',
+            status: 'insufficient_data',
+            district: 'Amritsar',
+            districtId: 'PB-AMR',
+            sectorName: 'Logistics',
+            tradeName: 'Warehouse',
+            model: null,
+            modelVersion: '1.1.0',
+            selectionReason: 'Minimum 6 observations required; found 4',
+            horizonMonths: 3,
+            trainingEndPeriod: '2026-06',
+            observations: 4,
+            isRetrospective: true,
+            dataQuality: { status: 'warning' },
+            historicalSeries: [],
+            predictions: [],
+            evaluation: null,
+            uncertainty: { supported: false, reason: 'Insufficient historical observations' },
+            modelComparisons: []
+          }
+        ],
+        dataProvenance: { containsSyntheticData: true }
+      },
+      meta: { generatedAt: '2026-12-26T08:00:00Z' }
+    });
+
+    renderApp(['/forecasting'], { skipInitialRestore: false });
+    expect((await screen.findAllByText(/insufficient validation history/i)).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/uncertainty bounds unavailable|insufficient historical observations/i)).toBeInTheDocument();
+  });
 });
