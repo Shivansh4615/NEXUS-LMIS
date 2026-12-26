@@ -53,7 +53,7 @@ export function SidebarContent({ collapsed = false, onToggleCollapse, onNavigate
                       onClick={onNavigate}
                       title={collapsed ? `${item.label}${item.upcoming ? ' (Day 11)' : ''}` : undefined}
                       className={({ isActive }) =>
-                        `group relative flex items-center gap-2.5 rounded-md text-sm font-medium transition-colors duration-150 ${
+                        `group relative flex items-center gap-2 rounded-md text-[13px] font-medium transition-colors duration-150 ${
                           collapsed ? 'justify-center p-2.5' : 'px-2.5 py-2'
                         } ${
                           isActive
@@ -113,7 +113,7 @@ export function SidebarContent({ collapsed = false, onToggleCollapse, onNavigate
 export function Sidebar({ collapsed, onToggleCollapse, onLogoutClick }) {
   return (
     <aside
-      className={`hidden lg:flex lg:flex-col shrink-0 h-screen sticky top-0 transition-[width] duration-200 ${collapsed ? 'w-[68px]' : 'w-64'}`}
+      className={`hidden lg:flex lg:flex-col shrink-0 h-screen sticky top-0 transition-[width] duration-200 ${collapsed ? 'w-[68px]' : 'w-[268px]'}`}
     >
       <SidebarContent
         collapsed={collapsed}

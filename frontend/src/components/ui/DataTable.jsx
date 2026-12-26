@@ -44,7 +44,7 @@ export function DataTable({
                     <button
                       type="button"
                       onClick={() => onSort(col.sortKey || col.key)}
-                      className={`inline-flex items-center gap-1 hover:text-nexus-text ${col.align === 'right' ? 'flex-row-reverse' : ''}`}
+                      className={`inline-flex items-center gap-1 uppercase hover:text-nexus-text ${col.align === 'right' ? 'flex-row-reverse' : ''}`}
                     >
                       {col.label}
                       {active ? (

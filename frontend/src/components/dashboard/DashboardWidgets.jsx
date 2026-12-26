@@ -10,7 +10,7 @@ export function PageHeader({ title, subtitle, meta, onRefresh, refreshing = fals
       <div className="min-w-0">
         <h1 className="text-xl font-semibold tracking-tight text-nexus-text">{title}</h1>
         {subtitle && <p className="text-sm text-nexus-muted mt-0.5">{subtitle}</p>}
-        {meta && <div className="flex flex-wrap items-center gap-2 mt-2 text-xs text-nexus-muted">{meta}</div>}
+        {meta && <div className="flex md:hidden flex-wrap items-center gap-2 mt-2 text-xs text-nexus-muted">{meta}</div>}
       </div>
       <div className="flex flex-wrap items-center gap-2 shrink-0">
         {actions}
@@ -25,8 +25,11 @@ export function PageHeader({ title, subtitle, meta, onRefresh, refreshing = fals
   );
 }
 
-export function DataDisclosureBanner({ provenance, districtsCount = 12, periodLabel = 'Jan 2025 – Jun 2026' }) {
+export function DataDisclosureBanner({ provenance, districtsCount = 12, periodLabel = 'Jan 2025 – Jun 2026', stateScope = null }) {
   const isSynthetic = provenance?.containsSyntheticData !== false;
+  const scopeText = stateScope
+    ? `${districtsCount} covered districts in ${stateScope}`
+    : `${districtsCount} covered districts across Punjab, Haryana, and Delhi`;
   return (
     <div
       role="note"
@@ -38,7 +41,7 @@ export function DataDisclosureBanner({ provenance, districtsCount = 12, periodLa
         <span className="font-semibold">
           {isSynthetic ? 'Synthetic Pilot Dataset — Not Nationally Representative.' : 'Ingested Dataset Scope.'}
         </span>{' '}
-        Coverage: <strong>{districtsCount} covered districts</strong> across Punjab, Haryana, and Delhi ({periodLabel}).
+        Coverage: <strong>{scopeText}</strong> ({periodLabel}).
         Official LGD, NCO, and NSQF registry codes remain unverified (<code className="text-[11px]">null</code>). Do not cite these figures as official Indian labour-market statistics.
       </div>
     </div>

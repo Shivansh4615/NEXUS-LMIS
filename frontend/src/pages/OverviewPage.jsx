@@ -161,7 +161,7 @@ export function OverviewPage() {
           label="Available Job Seekers (Cumulative Rows)"
           value={metrics.availableJobSeekers}
           unit="row-months"
-          sublabel="Aggregate snapshot metric (not unique people)"
+          sublabel="Not unique individuals"
           tooltip="Separated from certified candidates, graduates, actively seeking, and employed workers. Do not interpret monthly summed stocks as unique individuals."
           loading={isLoading}
           accent="teal"

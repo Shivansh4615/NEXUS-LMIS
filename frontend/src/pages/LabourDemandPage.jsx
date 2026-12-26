@@ -79,8 +79,9 @@ export function LabourDemandPage() {
       id: row.districtId || row.stateId,
       name: row.district || row.state,
       state: row.state,
-      jobDemandVacancies: row.metrics?.jobDemandVacancies ?? 0,
-      trainingSeatsAvailable: row.metrics?.trainingSeatsAvailable ?? 0,
+      districtCount: row.districtCount ?? null,
+      jobDemandVacancies: row.metrics?.jobDemandVacancies ?? row.jobDemandVacancies ?? 0,
+      trainingSeatsAvailable: row.metrics?.trainingSeatsAvailable ?? row.trainingSeatsAvailable ?? 0,
       lgdStatus: row.districtId ? (row.lgdVerified ? row.lgdCode : 'Unverified (null)') : '—'
     }));
     raw.sort((a, b) => {
@@ -234,13 +235,22 @@ export function LabourDemandPage() {
           sortBy={sortBy}
           sortDir={sortDir}
           onSort={handleSort}
-          columns={[
-            { key: 'name', label: filters.stateId ? 'District' : 'State', sortable: true, sortKey: 'name' },
-            { key: 'state', label: 'State', render: (r) => r.state },
-            { key: 'jobDemandVacancies', label: 'Job Vacancies', align: 'right', sortable: true, sortKey: 'jobDemandVacancies', render: (r) => formatNumber(r.jobDemandVacancies) },
-            { key: 'trainingSeatsAvailable', label: 'Training Seats', align: 'right', sortable: true, sortKey: 'trainingSeatsAvailable', render: (r) => formatNumber(r.trainingSeatsAvailable) },
-            { key: 'lgdStatus', label: 'LGD Code', render: (r) => <span className="text-xs text-nexus-muted">{r.lgdStatus}</span> }
-          ]}
+          columns={
+            filters.stateId
+              ? [
+                  { key: 'name', label: 'District', sortable: true, sortKey: 'name' },
+                  { key: 'state', label: 'State', render: (r) => r.state },
+                  { key: 'jobDemandVacancies', label: 'Job Vacancies', align: 'right', sortable: true, sortKey: 'jobDemandVacancies', render: (r) => formatNumber(r.jobDemandVacancies) },
+                  { key: 'trainingSeatsAvailable', label: 'Training Seats', align: 'right', sortable: true, sortKey: 'trainingSeatsAvailable', render: (r) => formatNumber(r.trainingSeatsAvailable) },
+                  { key: 'lgdStatus', label: 'LGD Code', render: (r) => <span className="text-xs text-nexus-muted">{r.lgdStatus}</span> }
+                ]
+              : [
+                  { key: 'name', label: 'State', sortable: true, sortKey: 'name' },
+                  { key: 'districtCount', label: 'Districts', align: 'right', render: (r) => formatNumber(r.districtCount) },
+                  { key: 'jobDemandVacancies', label: 'Job Vacancies', align: 'right', sortable: true, sortKey: 'jobDemandVacancies', render: (r) => formatNumber(r.jobDemandVacancies) },
+                  { key: 'trainingSeatsAvailable', label: 'Training Seats', align: 'right', sortable: true, sortKey: 'trainingSeatsAvailable', render: (r) => formatNumber(r.trainingSeatsAvailable) }
+                ]
+          }
         />
         <Pagination pagination={pagination} onPageChange={setPage} />
       </Card>

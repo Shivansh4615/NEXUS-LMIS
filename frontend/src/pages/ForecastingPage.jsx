@@ -255,7 +255,7 @@ export function ForecastingPage() {
               <EmptyState title="Insufficient validation history" description={active.selectionReason} />
             ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={chartData} margin={{ top: 10, right: 20, left: 0, bottom: 4 }}>
+                <ComposedChart data={chartData} margin={{ top: 26, right: 20, left: 0, bottom: 4 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
                   <XAxis dataKey="period" tickFormatter={(v) => formatPeriod(v)} tick={{ fontSize: 11, fill: '#64748B' }} />
                   <YAxis tick={{ fontSize: 11, fill: '#64748B' }} />

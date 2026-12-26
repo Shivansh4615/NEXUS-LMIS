@@ -76,7 +76,7 @@ function setupMockDashboardData() {
     meta: { generatedAt: '2026-12-26T08:00:00Z' }
   });
   lmisService.fetchGeography.mockResolvedValue({
-    data: { items: [{ stateId: 'PB', state: 'Punjab', metrics: { jobDemandVacancies: 400, trainingSeatsAvailable: 200 } }] }
+    data: { items: [{ stateId: 'PB', state: 'Punjab', districtCount: 4, jobDemandVacancies: 74521, trainingSeatsAvailable: 47447 }] }
   });
   lmisService.fetchStateDistricts.mockResolvedValue({
     data: { items: [{ districtId: 'PB-LDH', district: 'Ludhiana', state: 'Punjab', lgdVerified: false, lgdCode: null, metrics: { jobDemandVacancies: 200, trainingSeatsAvailable: 100 } }] }
@@ -294,5 +294,20 @@ describe('Day 10 Frontend Authentication, Protected Routes & Enterprise Pages', 
     await waitFor(() => {
       expect(lmisService.fetchOversupply).toHaveBeenCalled();
     });
+  });
+
+  it('renders flat /api/analytics/geography state totals correctly on Labour Demand page', async () => {
+    authService.restoreSession.mockResolvedValueOnce({
+      accessToken: 'jwt-abc',
+      permissions: ['analytics:read'],
+      user: { userId: 'u1', name: 'Test Analyst', email: 'test@nexus.local', role: 'analyst' }
+    });
+
+    renderApp(['/demand'], { skipInitialRestore: false });
+
+    expect(await screen.findByRole('heading', { name: /^labour demand$/i })).toBeInTheDocument();
+    expect(await screen.findByText('74,521')).toBeInTheDocument();
+    expect(screen.getByText('47,447')).toBeInTheDocument();
+    expect(screen.getByText('4')).toBeInTheDocument();
   });
 });
