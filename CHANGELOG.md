@@ -2,6 +2,26 @@
 
 All notable changes to **NEXUS LMIS** are documented in this file.
 
+## [0.10.0] - Day 10: Enterprise Frontend, Auth Foundation & Real Backend Integration
+
+### Added
+- Enterprise design system (`frontend/src/styles/tokens.css`, updated `tailwind.config.js`, original SVG `BrandLogo.jsx`, reusable UI/feedback/dashboard component library).
+- In-memory JWT authentication & single-flight `HttpOnly` refresh-cookie session management (`apiClient.js`, `authService.js`, `AuthContext.jsx`, `ProtectedRoute.jsx`), `/login` and `/register` pages (zero refresh tokens in browser storage; Day 11 Google Sign-In hook prepared without fake buttons).
+- Same-origin `/api` reverse proxy in `frontend/nginx.conf`, Vite dev proxy, `VITE_API_BASE_URL=/api` default in `frontend/Dockerfile` and `docker-compose.yml` (zero hardcoded `localhost:5000` in production bundles).
+- TanStack Query v5 server-state management (`lmisService.js`) and URL-synced dependent global filter system (`FilterContext.jsx`, `FilterBar.jsx`: `state → district`, `sector → trade`).
+- Lazy-loaded pages: `OverviewPage`, `LabourDemandPage`, `SkillSupplyPage`, `ForecastingPage` (3m/6m, solid blue historical / dashed teal forecast / exploratory uncalibrated band, `h=1/3/6` rolling-origin metrics, retrospective disclosure), `SkillGapsPage` (observed vs forecast, prior-period assumption labeling, heuristic mismatch disclaimer), `SettingsPage`, and honest `UpcomingModulePage` stubs for Day 11 routes.
+- Expanded Vitest suite (`8/8` frontend tests, `120/120` total workspace tests) and `docs/frontend-architecture.md`.
+
+## [0.9.0] - Day 9: Forecasting, Demand-Supply Gaps, Alerts & Training Recommendations
+
+### Added
+- Pure-JavaScript forecasting & decision engine inside `backend/intelligence-service/src/intelligence/` (`timeSeriesPrep.js`, `forecastModels.js`, `evaluation.js`, `forecastEngine.js`, `gapEngine.js`, `alertEngine.js`, `recommendationEngine.js`) per `ADR-015` (deferring Python microservice until `≥24–36` months of real data exist).
+- Five explainable baselines (`naive`, `moving-average`, `ses`, `linear-trend`, `holt-trend` damped `φ=0.90`) for 3- and 6-month horizons with chronological rolling-origin validation (`MAE`, `RMSE`, `WAPE`, safe `MAPE`), non-negative clamping, retrospective cutoff flags (`isRetrospective: true`), and 90% residual-based prediction intervals (explicit `null` when unsupported).
+- Strictly comparable gap engine (`jobDemandVacancies - availableJobSeekers`, keeping training seats, certified candidates, graduates, actively seeking, and employed workers separate; `constant-supply-assumption` for forecast gaps), deterministic shortage/oversupply ranking, 7 deduplicated alert rules (`alertRuleVersion: 1.0.0`), and advisory training recommendations (`advisoryOnly: true`, `requiresHumanPlannerReview: true`) using observed completion × placement yield.
+- `ForecastRepository`, `IntelligenceDecisionService`, `decisionValidator`, `decisionController`, and 8 `/internal/*` endpoints in `backend/intelligence-service`, proxied via JWT-authenticated, RBAC-protected, rate-limited, Redis-cached Gateway endpoints (`/api/forecasts`, `/api/forecasts/demand`, `/api/forecasts/models`, `/api/analytics/gaps`, `/api/analytics/shortages`, `/api/analytics/oversupply`, `/api/alerts`, `/api/recommendations`).
+- Extended Redis cache scopes and post-ingestion invalidation (`gaps`, `alerts`, `recommendations` alongside `forecast`) across `backend/api-gateway` and `backend/ingestion-service`.
+- 12 new offline unit & API tests (`113/113` total: `52/52` ingestion, `22/22` intelligence, `37/37` api-gateway, `2/2` frontend), `docs/forecasting-methodology.md`, `ADR-015`, and updated `docs/api-documentation.md`, `docs/development-roadmap.md`, and `README.md`.
+
 ## [0.8.0] - Day 8: Redis Caching, Distributed Rate Limiting & Intelligence Aggregation APIs
 
 ### Added

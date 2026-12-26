@@ -1,47 +1,65 @@
-import { useEffect, useState } from 'react';
-import { Outlet } from 'react-router-dom';
-import Sidebar from './Sidebar';
-import TopNav from './TopNav';
-import { fetchApiHealth } from '../../services/apiClient';
+import { Suspense, useState } from 'react';
+import { Outlet, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext.jsx';
+import { ConfirmDialog, PageLoader } from '../feedback/Feedback.jsx';
+import { Sidebar } from './Sidebar.jsx';
+import { MobileDrawer, TopNav } from './TopNav.jsx';
 
-export default function DashboardLayout() {
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [apiStatus, setApiStatus] = useState('checking');
-  const [healthPayload, setHealthPayload] = useState(null);
+export function DashboardLayout() {
+  const { logout } = useAuth();
+  const navigate = useNavigate();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
-  useEffect(() => {
-    let mounted = true;
-
-    async function checkHealth() {
-      try {
-        const data = await fetchApiHealth();
-        if (mounted) {
-          setApiStatus(data?.status === 'ok' ? 'online' : 'offline');
-          setHealthPayload(data);
-        }
-      } catch {
-        if (mounted) {
-          setApiStatus('offline');
-          setHealthPayload(null);
-        }
-      }
+  const handleConfirmLogout = async () => {
+    setLoggingOut(true);
+    try {
+      await logout();
+      navigate('/login', { replace: true });
+    } finally {
+      setLoggingOut(false);
+      setConfirmLogout(false);
     }
-
-    checkHealth();
-    return () => {
-      mounted = false;
-    };
-  }, []);
+  };
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
-      <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <TopNav onMenuClick={() => setSidebarOpen(true)} apiStatus={apiStatus} />
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">
-          <Outlet context={{ apiStatus, healthPayload }} />
+    <div className="min-h-screen flex bg-nexus-canvas text-nexus-text">
+      <Sidebar
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+        onLogoutClick={() => setConfirmLogout(true)}
+      />
+
+      <MobileDrawer
+        open={mobileOpen}
+        onClose={() => setMobileOpen(false)}
+        onLogoutClick={() => setConfirmLogout(true)}
+      />
+
+      <div className="flex-1 flex flex-col min-w-0">
+        <TopNav
+          onOpenMobileMenu={() => setMobileOpen(true)}
+          onLogoutClick={() => setConfirmLogout(true)}
+        />
+
+        <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
+          <Suspense fallback={<PageLoader />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
+
+      <ConfirmDialog
+        open={confirmLogout}
+        title="Sign out of NEXUS LMIS?"
+        message="Your in-memory session token and cached analytics state will be cleared, and your refresh session cookie will be revoked."
+        confirmLabel="Sign out"
+        loading={loggingOut}
+        onCancel={() => setConfirmLogout(false)}
+        onConfirm={handleConfirmLogout}
+      />
     </div>
   );
 }

@@ -1,90 +1,42 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import DashboardLayout from './components/layout/DashboardLayout';
-import DashboardOverviewPage from './pages/DashboardOverviewPage';
-import LoginPage from './pages/LoginPage';
-import SectionPlaceholderPage from './pages/SectionPlaceholderPage';
+import { lazy } from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { DashboardLayout } from './components/layout/DashboardLayout.jsx';
+import { ProtectedRoute } from './routes/ProtectedRoute.jsx';
+import { LoginPage } from './pages/LoginPage.jsx';
+import { RegisterPage } from './pages/RegisterPage.jsx';
+
+const OverviewPage = lazy(() => import('./pages/OverviewPage.jsx'));
+const LabourDemandPage = lazy(() => import('./pages/LabourDemandPage.jsx'));
+const SkillSupplyPage = lazy(() => import('./pages/SkillSupplyPage.jsx'));
+const ForecastingPage = lazy(() => import('./pages/ForecastingPage.jsx'));
+const SkillGapsPage = lazy(() => import('./pages/SkillGapsPage.jsx'));
+const UpcomingModulePage = lazy(() => import('./pages/UpcomingModulePage.jsx'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage.jsx'));
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route element={<DashboardLayout />}>
-          <Route path="/dashboard" element={<DashboardOverviewPage />} />
-          <Route
-            path="/districts"
-            element={
-              <SectionPlaceholderPage
-                title="State & District Analytics"
-                description="District-level demand-supply comparison, ITI seat capacity, and geospatial severity drilldowns."
-                scheduledPhase="Planned: Dashboard Analytics Phase"
-              />
-            }
-          />
-          <Route
-            path="/sectors"
-            element={
-              <SectionPlaceholderPage
-                title="Sector & Trade Analytics"
-                description="NCVET NSQF-aligned sector & trade demand trends, placement ratios, and capacity utilization."
-                scheduledPhase="Planned: Dashboard Analytics Phase"
-              />
-            }
-          />
-          <Route
-            path="/forecasts"
-            element={
-              <SectionPlaceholderPage
-                title="Skill Demand Forecasts"
-                description="Time-series demand projections powered by the Node.js Intelligence Engine."
-                scheduledPhase="Planned: Intelligence Engine Phase"
-              />
-            }
-          />
-          <Route
-            path="/alerts"
-            element={
-              <SectionPlaceholderPage
-                title="Shortage & Oversupply Alerts"
-                description="Ranked alerts highlighting critical skill deficits and oversupplied trades across districts."
-                scheduledPhase="Planned: Gap & Ranking Phase"
-              />
-            }
-          />
-          <Route
-            path="/recommendations"
-            element={
-              <SectionPlaceholderPage
-                title="Training Capacity Recommendations"
-                description="Actionable seat reallocation recommendations for MSDE, NCVET, and State Skill Missions."
-                scheduledPhase="Planned: Recommendation Engine Phase"
-              />
-            }
-          />
-          <Route
-            path="/reports"
-            element={
-              <SectionPlaceholderPage
-                title="Reports & Exports"
-                description="Policy briefs, district scorecards, and structured CSV/PDF intelligence exports."
-                scheduledPhase="Planned: Reporting Phase"
-              />
-            }
-          />
-          <Route
-            path="/system-health"
-            element={
-              <SectionPlaceholderPage
-                title="System Health & Observability"
-                description="Gateway connectivity check and service readiness overview."
-                scheduledPhase="Day 1 Active Probe"
-                showHealth
-              />
-            }
-          />
-        </Route>
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
-      </Routes>
-    </BrowserRouter>
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/register" element={<RegisterPage />} />
+      <Route
+        element={
+          <ProtectedRoute>
+            <DashboardLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route path="/" element={<OverviewPage />} />
+        <Route path="/demand" element={<LabourDemandPage />} />
+        <Route path="/supply" element={<SkillSupplyPage />} />
+        <Route path="/forecasting" element={<ForecastingPage />} />
+        <Route path="/skill-gaps" element={<SkillGapsPage />} />
+        <Route path="/geography" element={<UpcomingModulePage moduleKey="geography" />} />
+        <Route path="/alerts" element={<UpcomingModulePage moduleKey="alerts" />} />
+        <Route path="/recommendations" element={<UpcomingModulePage moduleKey="recommendations" />} />
+        <Route path="/data-sources" element={<UpcomingModulePage moduleKey="data-sources" />} />
+        <Route path="/settings" element={<SettingsPage />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
   );
 }
