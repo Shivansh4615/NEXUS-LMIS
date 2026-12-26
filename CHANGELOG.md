@@ -2,6 +2,16 @@
 
 All notable changes to **NEXUS LMIS** are documented in this file.
 
+## [0.10.0] - Day 10: Enterprise Frontend, Auth Foundation & Real Backend Integration
+
+### Added
+- Enterprise design system (`frontend/src/styles/tokens.css`, updated `tailwind.config.js`, original SVG `BrandLogo.jsx`, reusable UI/feedback/dashboard component library).
+- In-memory JWT authentication & single-flight `HttpOnly` refresh-cookie session management (`apiClient.js`, `authService.js`, `AuthContext.jsx`, `ProtectedRoute.jsx`), `/login` and `/register` pages (zero refresh tokens in browser storage; Day 11 Google Sign-In hook prepared without fake buttons).
+- Same-origin `/api` reverse proxy in `frontend/nginx.conf`, Vite dev proxy, `VITE_API_BASE_URL=/api` default in `frontend/Dockerfile` and `docker-compose.yml` (zero hardcoded `localhost:5000` in production bundles).
+- TanStack Query v5 server-state management (`lmisService.js`) and URL-synced dependent global filter system (`FilterContext.jsx`, `FilterBar.jsx`: `state → district`, `sector → trade`).
+- Lazy-loaded pages: `OverviewPage`, `LabourDemandPage`, `SkillSupplyPage`, `ForecastingPage` (3m/6m, solid blue historical / dashed teal forecast / exploratory uncalibrated band, `h=1/3/6` rolling-origin metrics, retrospective disclosure), `SkillGapsPage` (observed vs forecast, prior-period assumption labeling, heuristic mismatch disclaimer), `SettingsPage`, and honest `UpcomingModulePage` stubs for Day 11 routes.
+- Expanded Vitest suite (`8/8` frontend tests, `120/120` total workspace tests) and `docs/frontend-architecture.md`.
+
 ## [0.9.0] - Day 9: Forecasting, Demand-Supply Gaps, Alerts & Training Recommendations
 
 ### Added

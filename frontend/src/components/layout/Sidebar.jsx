@@ -1,84 +1,125 @@
 import { NavLink } from 'react-router-dom';
-import {
-  Activity,
-  AlertTriangle,
-  BarChart3,
-  FileSpreadsheet,
-  LayoutDashboard,
-  Lightbulb,
-  MapPin,
-  TrendingUp,
-  X
-} from 'lucide-react';
+import { ChevronLeft, ChevronRight, LogOut } from 'lucide-react';
+import { NAV_GROUPS } from '../../routes/navigation.js';
+import { BrandLogo } from '../ui/BrandLogo.jsx';
 
-export const NAV_ITEMS = [
-  { to: '/dashboard', label: 'National Overview', icon: LayoutDashboard },
-  { to: '/districts', label: 'State & District Analytics', icon: MapPin },
-  { to: '/sectors', label: 'Sector & Trade Analytics', icon: BarChart3 },
-  { to: '/forecasts', label: 'Skill Demand Forecasts', icon: TrendingUp },
-  { to: '/alerts', label: 'Shortage & Oversupply Alerts', icon: AlertTriangle },
-  { to: '/recommendations', label: 'Capacity Recommendations', icon: Lightbulb },
-  { to: '/reports', label: 'Reports & Exports', icon: FileSpreadsheet },
-  { to: '/system-health', label: 'System Health', icon: Activity }
-];
-
-export default function Sidebar({ isOpen, onClose }) {
+export function SidebarContent({ collapsed = false, onToggleCollapse, onNavigate, onLogoutClick }) {
   return (
-    <>
-      {isOpen && (
-        <div
-          className="fixed inset-0 z-20 bg-slate-900/50 lg:hidden"
-          onClick={onClose}
-          aria-hidden="true"
-        />
-      )}
-      <aside
-        className={`fixed inset-y-0 left-0 z-30 flex w-72 flex-col bg-nexus-navy text-slate-100 transition-transform duration-200 lg:static lg:translate-x-0 ${
-          isOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
-      >
-        <div className="flex h-16 items-center justify-between border-b border-white/10 px-5">
-          <div>
-            <span className="text-base font-bold tracking-wide text-white">NEXUS LMIS</span>
-            <p className="text-[11px] text-slate-300">MSDE • NCVET Planning Suite</p>
-          </div>
+    <div className="flex flex-col h-full bg-nexus-sidebar text-slate-300 select-none">
+      <div className={`h-16 flex items-center border-b border-white/10 ${collapsed ? 'justify-center px-2' : 'justify-between px-4'}`}>
+        <BrandLogo collapsed={collapsed} theme="dark" />
+        {onToggleCollapse && !collapsed && (
           <button
             type="button"
-            onClick={onClose}
-            className="rounded p-1 text-slate-300 hover:bg-white/10 hover:text-white lg:hidden"
-            aria-label="Close navigation menu"
+            onClick={onToggleCollapse}
+            aria-label="Collapse sidebar"
+            className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-nexus-sidebar-hover transition-colors"
           >
-            <X className="h-5 w-5" />
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+
+      {onToggleCollapse && collapsed && (
+        <div className="flex justify-center pt-2">
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            aria-label="Expand sidebar"
+            title="Expand sidebar"
+            className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-nexus-sidebar-hover transition-colors"
+          >
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
+      )}
 
-        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Primary Navigation">
-          {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              onClick={onClose}
-              className={({ isActive }) =>
-                `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-                  isActive
-                    ? 'bg-nexus-navy-light text-white shadow-sm ring-1 ring-white/15'
-                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                }`
-              }
-            >
-              <Icon className="h-4 w-4 shrink-0" />
-              <span>{label}</span>
-            </NavLink>
-          ))}
-        </nav>
+      <nav className="flex-1 overflow-y-auto nexus-scrollbar px-2.5 py-4 space-y-5" aria-label="Primary navigation">
+        {NAV_GROUPS.map((group) => (
+          <div key={group.label}>
+            {!collapsed && (
+              <div className="px-2.5 mb-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                {group.label}
+              </div>
+            )}
+            <ul className="space-y-0.5">
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <li key={item.to}>
+                    <NavLink
+                      to={item.to}
+                      end={item.end}
+                      onClick={onNavigate}
+                      title={collapsed ? `${item.label}${item.upcoming ? ' (Day 11)' : ''}` : undefined}
+                      className={({ isActive }) =>
+                        `group relative flex items-center gap-2.5 rounded-md text-sm font-medium transition-colors duration-150 ${
+                          collapsed ? 'justify-center p-2.5' : 'px-2.5 py-2'
+                        } ${
+                          isActive
+                            ? 'bg-nexus-sidebar-active text-white'
+                            : item.upcoming
+                            ? 'text-slate-400 hover:text-slate-200 hover:bg-nexus-sidebar-hover/70'
+                            : 'text-slate-300 hover:text-white hover:bg-nexus-sidebar-hover'
+                        }`
+                      }
+                    >
+                      {({ isActive }) => (
+                        <>
+                          {isActive && (
+                            <span
+                              className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-full bg-nexus-intelligence"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <Icon
+                            className={`h-4 w-4 shrink-0 ${isActive ? 'text-teal-300' : item.upcoming ? 'text-slate-500' : 'text-slate-400 group-hover:text-slate-200'}`}
+                            aria-hidden="true"
+                          />
+                          {!collapsed && (
+                            <span className="truncate flex-1">{item.label}</span>
+                          )}
+                          {!collapsed && item.upcoming && (
+                            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-white/5 text-slate-400 border border-white/10">
+                              Soon
+                            </span>
+                          )}
+                        </>
+                      )}
+                    </NavLink>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </nav>
 
-        <div className="border-t border-white/10 p-4 text-xs text-slate-300">
-          <p className="font-semibold text-white">Day 1 Foundation Shell</p>
-          <p className="mt-1 text-slate-400">
-            Analytics modules unlock progressively across the 20-day roadmap.
-          </p>
-        </div>
-      </aside>
-    </>
+      <div className="border-t border-white/10 p-2.5">
+        <button
+          type="button"
+          onClick={onLogoutClick}
+          title={collapsed ? 'Sign out' : undefined}
+          className={`w-full flex items-center gap-2.5 rounded-md text-sm font-medium text-slate-300 hover:text-white hover:bg-nexus-sidebar-hover transition-colors ${collapsed ? 'justify-center p-2.5' : 'px-2.5 py-2'}`}
+        >
+          <LogOut className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+          {!collapsed && <span>Sign out</span>}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function Sidebar({ collapsed, onToggleCollapse, onLogoutClick }) {
+  return (
+    <aside
+      className={`hidden lg:flex lg:flex-col shrink-0 h-screen sticky top-0 transition-[width] duration-200 ${collapsed ? 'w-[68px]' : 'w-64'}`}
+    >
+      <SidebarContent
+        collapsed={collapsed}
+        onToggleCollapse={onToggleCollapse}
+        onLogoutClick={onLogoutClick}
+      />
+    </aside>
   );
 }

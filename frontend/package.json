@@ -12,6 +12,7 @@
     "lint": "node --check vite.config.js tailwind.config.js postcss.config.js"
   },
   "dependencies": {
+    "@tanstack/react-query": "^5.108.10",
     "axios": "^1.7.9",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.468.0",
