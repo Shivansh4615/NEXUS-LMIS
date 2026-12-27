@@ -20,16 +20,16 @@ export const NAV_GROUPS = [
       { to: '/demand', label: 'Labour Demand', icon: Briefcase },
       { to: '/supply', label: 'Skill Supply', icon: Users },
       { to: '/forecasting', label: 'Forecasting', icon: TrendingUp },
-      { to: '/skill-gaps', label: 'Skill Gaps', icon: BarChart3 }
+      { to: '/skill-gaps', label: 'Skill Gaps', icon: BarChart3 },
+      { to: '/geography', label: 'Geography', icon: MapPin }
     ]
   },
   {
-    label: 'Upcoming (Day 11)',
+    label: 'Decision Support',
     items: [
-      { to: '/geography', label: 'Geographical Intelligence', icon: MapPin, upcoming: true },
-      { to: '/alerts', label: 'Alerts', icon: AlertTriangle, upcoming: true },
-      { to: '/recommendations', label: 'Training Recommendations', icon: Lightbulb, upcoming: true },
-      { to: '/data-sources', label: 'Data Sources', icon: Database, upcoming: true }
+      { to: '/alerts', label: 'Alerts', icon: AlertTriangle },
+      { to: '/recommendations', label: 'Recommendations', icon: Lightbulb },
+      { to: '/data-sources', label: 'Data Sources', icon: Database }
     ]
   },
   {
@@ -46,10 +46,10 @@ export const ROUTE_META = {
   '/supply': { title: 'Skill Supply & Training', section: 'Intelligence' },
   '/forecasting': { title: 'Demand Forecasting', section: 'Intelligence' },
   '/skill-gaps': { title: 'Skill-Gap Intelligence', section: 'Intelligence' },
-  '/geography': { title: 'Geographical Intelligence', section: 'Day 11 Roadmap' },
-  '/alerts': { title: 'Alerts Console', section: 'Day 11 Roadmap' },
-  '/recommendations': { title: 'Training Recommendations', section: 'Day 11 Roadmap' },
-  '/data-sources': { title: 'Data Sources & Provenance', section: 'Day 11 Roadmap' },
+  '/geography': { title: 'Geographical Intelligence', section: 'Intelligence' },
+  '/alerts': { title: 'Alerts Console', section: 'Decision Support' },
+  '/recommendations': { title: 'Training Recommendations', section: 'Decision Support' },
+  '/data-sources': { title: 'Data Sources & Provenance', section: 'Decision Support' },
   '/settings': { title: 'Account & Settings', section: 'System' }
 };
 

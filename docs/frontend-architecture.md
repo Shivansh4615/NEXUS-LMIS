@@ -21,7 +21,10 @@ Defined in [tokens.css](../frontend/src/styles/tokens.css) and [tailwind.config.
 | `/forecasting` | `ForecastingPage` | Implemented (protected — 3m/6m, retrospective & exploratory interval disclosures, `h=1/3/6` evaluation) |
 | `/skill-gaps` | `SkillGapsPage` | Implemented (protected — heuristic mismatch indicators, observed vs assumed supply) |
 | `/settings` | `SettingsPage` | Implemented (protected — profile, RBAC permissions, deep health snapshot) |
-| `/geography`, `/alerts`, `/recommendations`, `/data-sources` | `UpcomingModulePage` | Scheduled for **Day 11** (honest placeholders, zero mock data) |
+| `/geography` | `GeographyPage` | Implemented (Leaflet marker map, approx. HQ coords, 8 metric layers, drilldown, accessible table; lazy `map-*.js`) |
+| `/alerts` | `AlertsPage` | Implemented (full-result summaries, severity/type filters, read-only detail panel, non-emergency framing) |
+| `/recommendations` | `RecommendationsPage` | Implemented (conditional gross seat equivalents, denominators, formula-escaped CSV export) |
+| `/data-sources` | `DataSourcesPage` | Implemented (live MongoDB counts via `GET /api/analytics/data-sources` + unconnected official sources) |
 
 ## 4. Authentication & Session Strategy
 - Short-lived JWT access tokens live **strictly in JS memory** (`apiClient.js`).
@@ -35,7 +38,7 @@ Defined in [tokens.css](../frontend/src/styles/tokens.css) and [tailwind.config.
 - **Local Dev:** `frontend/vite.config.js` proxies `/api` → `http://localhost:5000`.
 - **Server State:** TanStack Query v5 handles client-side caching (`staleTime`, request cancellation via `AbortSignal`, bounded non-auth retries), distinct from Redis server-side caching.
 
-## 6. Day 11 Handoff
-- Wire interactive Leaflet India choropleth & district slide-over on `/geography`.
-- Wire live Google Sign-In button using `authenticateWithGoogleIdToken()` on `/login`.
-- Build full triage workspaces on `/alerts`, `/recommendations`, and `/data-sources`.
+## 6. Day 12 Handoff
+- Prometheus/Grafana observability & persistent ingestion worker deployment config.
+- Configure real `GOOGLE_CLIENT_ID` / `VITE_GOOGLE_CLIENT_ID` and run live Google Sign-In acceptance.
+- Complete final cross-viewport live browser QA (including real-device mobile menu touch check, logout back-nav, and post-fix screenshots) and full security/demo verification.

@@ -10,7 +10,10 @@ const LabourDemandPage = lazy(() => import('./pages/LabourDemandPage.jsx'));
 const SkillSupplyPage = lazy(() => import('./pages/SkillSupplyPage.jsx'));
 const ForecastingPage = lazy(() => import('./pages/ForecastingPage.jsx'));
 const SkillGapsPage = lazy(() => import('./pages/SkillGapsPage.jsx'));
-const UpcomingModulePage = lazy(() => import('./pages/UpcomingModulePage.jsx'));
+const GeographyPage = lazy(() => import('./pages/GeographyPage.jsx'));
+const AlertsPage = lazy(() => import('./pages/AlertsPage.jsx'));
+const RecommendationsPage = lazy(() => import('./pages/RecommendationsPage.jsx'));
+const DataSourcesPage = lazy(() => import('./pages/DataSourcesPage.jsx'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage.jsx'));
 
 export default function App() {
@@ -30,10 +33,10 @@ export default function App() {
         <Route path="/supply" element={<SkillSupplyPage />} />
         <Route path="/forecasting" element={<ForecastingPage />} />
         <Route path="/skill-gaps" element={<SkillGapsPage />} />
-        <Route path="/geography" element={<UpcomingModulePage moduleKey="geography" />} />
-        <Route path="/alerts" element={<UpcomingModulePage moduleKey="alerts" />} />
-        <Route path="/recommendations" element={<UpcomingModulePage moduleKey="recommendations" />} />
-        <Route path="/data-sources" element={<UpcomingModulePage moduleKey="data-sources" />} />
+        <Route path="/geography" element={<GeographyPage />} />
+        <Route path="/alerts" element={<AlertsPage />} />
+        <Route path="/recommendations" element={<RecommendationsPage />} />
+        <Route path="/data-sources" element={<DataSourcesPage />} />
         <Route path="/settings" element={<SettingsPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

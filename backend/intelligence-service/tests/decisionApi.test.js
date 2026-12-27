@@ -220,4 +220,22 @@ describe('Day 9 Intelligence Service Decision API', () => {
     assert.equal(gapFuture.comparableAvailableSupply, null);
     assert.equal(gapFuture.supportingMetrics.supplySource, 'unavailable');
   });
+
+  it('serves read-only /internal/data-sources summary cleanly', async () => {
+    const app = createApp({
+      forecastRepository: {
+        loadAnalysisInputs: async () => buildSampleInputs(),
+        getDataSourcesSummary: async () => ({
+          datasets: [{ datasetId: 'historical_demand', label: 'Historical Demand', recordCount: 3240 }],
+          coverage: { states: ['Delhi', 'Haryana', 'Punjab'], districtsTotal: 12, tradesTotal: 15 },
+          classificationVerification: { lgd: { verified: 0, total: 12 }, nco: { verified: 0, total: 15 }, nsqf: { verified: 0, total: 15 } },
+          dataQualityScore: null
+        })
+      }
+    });
+    const res = await request(app).get('/internal/data-sources');
+    assert.equal(res.status, 200);
+    assert.equal(res.body.data.datasets[0].recordCount, 3240);
+    assert.equal(res.body.data.dataQualityScore, null);
+  });
 });

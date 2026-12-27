@@ -79,6 +79,13 @@ export function createDecisionController(decisionService) {
       } catch (err) {
         next(err);
       }
+    },
+    getDataSources: async (req, res, next) => {
+      try {
+        sendDecisionResult(res, await decisionService.getDataSources(correlationIdFrom(req)));
+      } catch (err) {
+        next(err);
+      }
     }
   };
 }

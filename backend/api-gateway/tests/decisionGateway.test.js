@@ -92,7 +92,8 @@ describe('Day 9 API Gateway Decision Routes, Auth, Caching & Invalidation', () =
       '/api/analytics/shortages',
       '/api/analytics/oversupply',
       '/api/alerts',
-      '/api/recommendations'
+      '/api/recommendations',
+      '/api/analytics/data-sources'
     ]) {
       const r = await request(app).get(p);
       assert.equal(r.status, 401, `Expected 401 for unauthenticated ${p}`);
@@ -141,7 +142,7 @@ describe('Day 9 API Gateway Decision Routes, Auth, Caching & Invalidation', () =
     assert.equal(seenCalls.length, 2);
 
     // Other decision routes succeed
-    for (const p of ['/api/analytics/gaps', '/api/analytics/shortages', '/api/analytics/oversupply', '/api/alerts', '/api/recommendations']) {
+    for (const p of ['/api/analytics/gaps', '/api/analytics/shortages', '/api/analytics/oversupply', '/api/alerts', '/api/recommendations', '/api/analytics/data-sources']) {
       const r = await request(app).get(p).set('Authorization', `Bearer ${analystToken}`);
       assert.equal(r.status, 200, `Expected 200 for ${p}`);
     }

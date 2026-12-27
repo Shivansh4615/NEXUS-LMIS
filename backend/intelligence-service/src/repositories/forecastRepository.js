@@ -280,4 +280,89 @@ export class ForecastRepository {
       truncated
     };
   }
+
+  /**
+   * Returns read-only metadata, record counts, period coverage, freshness, and verification
+   * status across the four pilot datasets and reference collections (no PII, paths, or secrets).
+   */
+  async getDataSourcesSummary() {
+    const db = await this.dbProvider();
+    const specs = [
+      { key: 'historical_demand', label: 'Historical Demand', periodField: 'reportingPeriod' },
+      { key: 'job_postings', label: 'Job Postings', periodField: 'postingDate' },
+      { key: 'training_capacity', label: 'Training Capacity', periodField: 'reportingPeriod' },
+      { key: 'skilled_candidates', label: 'Skilled Candidates', periodField: 'reportingPeriod' }
+    ];
+
+    const datasets = await Promise.all(
+      specs.map(async (spec) => {
+        const col = db.collection(spec.key);
+        const [agg] = await col
+          .aggregate([
+            {
+              $group: {
+                _id: null,
+                recordCount: { $sum: 1 },
+                minPeriod: { $min: `$${spec.periodField}` },
+                maxPeriod: { $max: `$${spec.periodField}` },
+                latestCollectionDate: { $max: '$collectionDate' },
+                latestRetrievalTimestamp: { $max: '$provenance.retrievalTimestamp' },
+                syntheticCount: { $sum: { $cond: ['$isSynthetic', 1, 0] } },
+                warningCount: { $sum: { $cond: [{ $eq: ['$dataQualityStatus', 'warning'] }, 1, 0] } },
+                sourceTypes: { $addToSet: '$sourceType' },
+                sources: { $addToSet: '$source' }
+              }
+            }
+          ])
+          .toArray();
+
+        const missingExpiryCount =
+          spec.key === 'job_postings'
+            ? await col.countDocuments({ $or: [{ expiryDate: null }, { expiryDate: { $exists: false } }] })
+            : null;
+
+        return {
+          datasetId: spec.key,
+          label: spec.label,
+          recordCount: agg?.recordCount ?? 0,
+          periodStart: agg?.minPeriod ? String(agg.minPeriod).slice(0, 7) : null,
+          periodEnd: agg?.maxPeriod ? String(agg.maxPeriod).slice(0, 7) : null,
+          latestCollectionDate: agg?.latestCollectionDate ?? null,
+          latestRetrievalTimestamp: agg?.latestRetrievalTimestamp ?? null,
+          syntheticCount: agg?.syntheticCount ?? 0,
+          isSyntheticOnly: Boolean(agg && agg.recordCount > 0 && agg.syntheticCount === agg.recordCount),
+          warningCount: agg?.warningCount ?? 0,
+          missingExpiryCount,
+          sourceTypes: (agg?.sourceTypes || []).filter(Boolean).sort(),
+          sourceName: (agg?.sources || []).filter(Boolean)[0] || null
+        };
+      })
+    );
+
+    const [districtsTotal, lgdVerifiedCount, tradesTotal, ncoVerifiedCount, nsqfVerifiedCount, states] =
+      await Promise.all([
+        db.collection('districts').countDocuments(),
+        db.collection('districts').countDocuments({ lgdVerified: true, lgdCode: { $type: 'string' } }),
+        db.collection('trades').countDocuments(),
+        db.collection('trades').countDocuments({ ncoVerified: true, ncoCode: { $type: 'string' } }),
+        db.collection('trades').countDocuments({ nsqfVerified: true, nsqfLevel: { $ne: null } }),
+        db.collection('districts').distinct('state')
+      ]);
+
+    return {
+      datasets,
+      coverage: {
+        states: states.filter(Boolean).sort(),
+        districtsTotal,
+        tradesTotal
+      },
+      classificationVerification: {
+        lgd: { verified: lgdVerifiedCount, total: districtsTotal, status: lgdVerifiedCount === 0 ? 'unverified' : 'partial' },
+        nco: { verified: ncoVerifiedCount, total: tradesTotal, status: ncoVerifiedCount === 0 ? 'unverified' : 'partial' },
+        nsqf: { verified: nsqfVerifiedCount, total: tradesTotal, status: nsqfVerifiedCount === 0 ? 'unverified' : 'partial' }
+      },
+      dataQualityScore: null,
+      dataQualityScoreNote: 'No synthetic percentage quality score is generated; exact warning counts and missing fields are reported instead.'
+    };
+  }
 }

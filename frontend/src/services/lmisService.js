@@ -85,3 +85,8 @@ export async function fetchDeepHealth(signal) {
   const res = await apiClient.get('/health', { params: { deep: true }, signal });
   return res.data;
 }
+
+export async function fetchDataSources(signal) {
+  const res = await apiClient.get('/analytics/data-sources', { signal });
+  return res.data;
+}
