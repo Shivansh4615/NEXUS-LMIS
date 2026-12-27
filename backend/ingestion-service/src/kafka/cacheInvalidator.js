@@ -5,13 +5,13 @@ import { logger } from '../config/logger.js';
 const VERSION_KEY_PREFIX = 'nexus:ver';
 
 const DATASET_SCOPES = Object.freeze({
-  job_demand: ['overview', 'geography', 'district', 'sector', 'trade', 'forecast', 'gaps', 'alerts', 'recommendations'],
-  training_capacity: ['overview', 'geography', 'district', 'sector', 'trade', 'forecast', 'gaps', 'alerts', 'recommendations'],
-  candidate_supply: ['overview', 'geography', 'district', 'sector', 'trade', 'forecast', 'gaps', 'alerts', 'recommendations'],
-  historical_demand: ['overview', 'geography', 'district', 'sector', 'trade', 'forecast', 'gaps', 'alerts', 'recommendations'],
-  districts: ['taxonomy', 'geography', 'district', 'overview', 'gaps', 'alerts', 'recommendations'],
-  sectors: ['taxonomy', 'sector', 'overview', 'gaps', 'alerts', 'recommendations'],
-  trades: ['taxonomy', 'trade', 'overview', 'gaps', 'alerts', 'recommendations']
+  job_demand: ['overview', 'geography', 'district', 'sector', 'trade', 'data_sources', 'forecast', 'gaps', 'alerts', 'recommendations'],
+  training_capacity: ['overview', 'geography', 'district', 'sector', 'trade', 'data_sources', 'forecast', 'gaps', 'alerts', 'recommendations'],
+  candidate_supply: ['overview', 'geography', 'district', 'sector', 'trade', 'data_sources', 'forecast', 'gaps', 'alerts', 'recommendations'],
+  historical_demand: ['overview', 'geography', 'district', 'sector', 'trade', 'data_sources', 'forecast', 'gaps', 'alerts', 'recommendations'],
+  districts: ['taxonomy', 'data_sources', 'geography', 'district', 'overview', 'gaps', 'alerts', 'recommendations'],
+  sectors: ['taxonomy', 'data_sources', 'sector', 'overview', 'gaps', 'alerts', 'recommendations'],
+  trades: ['taxonomy', 'data_sources', 'trade', 'overview', 'gaps', 'alerts', 'recommendations']
 });
 
 function sanitizeRedisUrl(url) {

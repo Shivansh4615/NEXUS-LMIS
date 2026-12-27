@@ -2,6 +2,16 @@
 
 All notable changes to **NEXUS LMIS** are documented in this file.
 
+## [0.11.0] - Day 11: Geographical Intelligence, Google Sign-In UI, Alerts, Recommendations & Data Sources
+
+### Added
+- **Geographical Intelligence (`/geography`):** Responsive Leaflet + React Leaflet marker-based map using approximate administrative HQ reference coordinates (`districtCoordinates.js`, `© OpenStreetMap contributors`), 8 real backend metric layers, reset India / pilot coverage buttons, state→district drilldown panel, accessible keyboard-selectable table, and cross-workspace filter-preserving links (Leaflet CSS/JS lazy-split into `map-*.js` so it never loads on `/login`).
+- **Google Identity Services UI:** Official `GoogleSignInButton.jsx` integrated into `/login` and `/register` wired to `authenticateWithGoogleIdToken()` / `POST /api/auth/google`, `VITE_GOOGLE_CLIENT_ID` build arg in `docker-compose.yml` & `frontend/Dockerfile`, honest unconfigured fallback, `authEpochRef` late-response guard on logout, `disableAutoSelect()`, and `docs/google-oauth-setup.md`. *(Live Google OAuth verification awaits real `GOOGLE_CLIENT_ID` / `VITE_GOOGLE_CLIENT_ID` credentials.)*
+- **Alerts Console (`/alerts`):** Filterable, paginated read-only console displaying full-result summary counts, severity distribution, read-only detail panel, `isVerifiedRealWorldEmergency: false`, `supplyScenario`/`supplySource`, and zero fake acknowledge buttons.
+- **Training Recommendations (`/recommendations`):** Planner workspace with priority/action/geography filters, explicit completion/placement denominators, `conditional_gross_seat_equivalent`, `netsOutInFlightCohorts: false`, human review disclaimer, and CWE-1236 formula-escaped current-page CSV export (`csvExport.js`).
+- **Data Sources & Provenance (`/data-sources` + `GET /api/analytics/data-sources`):** Read-only authenticated & cached endpoint returning live MongoDB counts, period coverage, freshness timestamps, missing `expiryDate` counts, unverified LGD/NCO/NSQF status, `dataQualityScore: null`, and unconnected researched official Indian sources.
+- Expanded Vitest & backend tests (`130/130` total workspace tests) and removed unused `UpcomingModulePage.jsx`.
+
 ## [0.10.0] - Day 10: Enterprise Frontend, Auth Foundation & Real Backend Integration
 
 ### Added

@@ -25,7 +25,7 @@ India's skilling ecosystem trains lakhs of candidates every year across ITIs, PM
 
 | Module | Capability | Current Status |
 | :--- | :--- | :--- |
-| **Presentation Shell** | Enterprise React 18 + Tailwind + Recharts + TanStack Query dashboard, midnight-navy collapsible sidebar + mobile drawer, in-memory JWT + HttpOnly refresh auth, Overview / Demand / Supply / Forecasting / Skill Gaps / Settings ([frontend-architecture.md](docs/frontend-architecture.md)) | **Implemented (Days 1 & 10)** |
+| **Presentation Shell** | Enterprise React 18 + Tailwind + Recharts + Leaflet + TanStack Query dashboard, Google Identity Services UI (awaiting live client ID), Overview / Demand / Supply / Forecasting / Skill Gaps / Geography / Alerts / Recommendations / Data Sources / Settings ([frontend-architecture.md](docs/frontend-architecture.md)) | **Implemented (Days 1, 10 & 11)** |
 | **API Gateway** | Express.js foundation, env config, Zod validation, structured logging, error handling, `/api/health`, `/api/ready`, plus Day 6 Auth/RBAC (`register`, `login`, `google`, `refresh`, `logout`, `me`) | **Implemented (Days 1 & 6)** |
 | **Intelligence Service** | Node.js + Express + MongoDB driver layer skeleton, `/internal/health` (liveness) & `/internal/ready` (503 readiness) | **Implemented (Day 1)** |
 | **Infrastructure** | Docker Compose (MongoDB, Redis, Kafka KRaft, services), Redis config, CI workflow | **Configured & Verified (Docker Desktop 6/6 containers healthy)** |
@@ -198,7 +198,7 @@ Full API contracts and planned domain routes are tracked in [docs/api-documentat
 
 ## 10. Development Roadmap
 
-The project follows the compressed roadmap (**Days 1–10 completed**: foundation, data collection, normalisation, MongoDB hardening, dev environment, auth/RBAC/Google OAuth 2.0, Kafka event-driven ingestion, Redis caching/rate limiting/Intelligence aggregation APIs, statistical forecasting/gaps/alerts/recommendations, and enterprise React 18 dashboard with real backend integration; **Days 11–12 remaining**: Day 11 India map/district drilldown/Google Sign-In UI/full alerts & recommendations consoles, Day 12 final integration/observability/demo). See [docs/development-roadmap.md](docs/development-roadmap.md), [docs/frontend-architecture.md](docs/frontend-architecture.md), and [docs/architecture/language-strategy.md](docs/architecture/language-strategy.md).
+The project follows the compressed roadmap (**Days 1–11 completed**: foundation, data collection, normalisation, MongoDB hardening, dev environment, auth/RBAC/Google OAuth 2.0, Kafka event-driven ingestion, Redis caching/rate limiting/Intelligence aggregation APIs, statistical forecasting/gaps/alerts/recommendations, enterprise React 18 dashboard, and Geographical Intelligence / Google Identity Services UI / Alerts / Recommendations / Data Sources workspaces; **Day 12 remaining**: Prometheus/Grafana observability, persistent ingestion worker deployment, final security audit, full browser acceptance, and demo handoff). See [docs/development-roadmap.md](docs/development-roadmap.md), [docs/frontend-architecture.md](docs/frontend-architecture.md), and [docs/google-oauth-setup.md](docs/google-oauth-setup.md).
 
 ## 11. Contribution Guidelines
 

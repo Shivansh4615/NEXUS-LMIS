@@ -54,5 +54,7 @@ export function createDecisionRouter(decisionController) {
     decisionController.getRecommendations
   );
 
+  router.get('/data-sources', decisionController.getDataSources);
+
   return router;
 }

@@ -42,6 +42,7 @@ describe('Day 8 Post-Ingestion Redis Cache Invalidation', () => {
     assert.equal(counters.get('nexus:ver:geography'), 1);
     assert.equal(counters.get('nexus:ver:sector'), 1);
     assert.equal(counters.get('nexus:ver:trade'), 1);
+    assert.equal(counters.get('nexus:ver:data_sources'), 1);
     assert.equal(counters.get('nexus:ver:forecast'), 1);
     assert.equal(counters.get('nexus:ver:gaps'), 1);
     assert.equal(counters.get('nexus:ver:alerts'), 1);

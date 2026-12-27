@@ -559,4 +559,28 @@ export class IntelligenceDecisionService {
       }
     };
   }
+
+  async getDataSources(correlationId = null) {
+    const start = performance.now();
+    const summary = await this.forecastRepository.getDataSourcesSummary();
+    const queryDurationMs = Number((performance.now() - start).toFixed(2));
+    return {
+      data: {
+        ...summary,
+        researchedOfficialSources: [
+          { name: 'National Career Service (NCS)', org: 'MoLE', status: 'researched_not_integrated', apiStatus: 'No open public API (partner onboarding required)', url: 'https://www.ncs.gov.in' },
+          { name: 'Periodic Labour Force Survey (PLFS)', org: 'MoSPI / NSSO', status: 'researched_not_integrated', apiStatus: 'Partial indicator API (api.mospi.gov.in); microdata portal-gated', url: 'https://microdata.gov.in' },
+          { name: 'e-Shram Portal', org: 'MoLE', status: 'researched_not_integrated', apiStatus: 'No open public API (MoU-governed)', url: 'https://eshram.gov.in' },
+          { name: 'Skill India Digital Hub (SIDH)', org: 'MSDE & NSDC', status: 'researched_not_integrated', apiStatus: 'No open bulk API (authorised DPI partners)', url: 'https://www.skillindiadigital.gov.in' },
+          { name: 'NSDC Published Reports', org: 'NSDC / MSDE', status: 'researched_not_integrated', apiStatus: 'PDF reports only; no transactional API', url: 'https://www.nsdcindia.org' },
+          { name: 'DGT / NCVT MIS & Data.gov.in OGD', org: 'MSDE / NIC', status: 'researched_not_integrated', apiStatus: 'OGD API available with registered API key (GODL)', url: 'https://www.data.gov.in' }
+        ]
+      },
+      meta: {
+        correlationId,
+        queryDurationMs,
+        generatedAt: this.nowProvider().toISOString()
+      }
+    };
+  }
 }

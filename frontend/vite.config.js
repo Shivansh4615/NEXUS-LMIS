@@ -18,7 +18,8 @@ export default defineConfig({
       output: {
         manualChunks: {
           vendor: ['react', 'react-dom', 'react-router-dom', '@tanstack/react-query', 'axios'],
-          charts: ['recharts']
+          charts: ['recharts'],
+          map: ['leaflet', 'react-leaflet']
         }
       }
     }

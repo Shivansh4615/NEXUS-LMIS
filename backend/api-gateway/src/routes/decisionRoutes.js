@@ -137,5 +137,17 @@ export function createDecisionRouter({
     decisionController.getRecommendations
   );
 
+  router.get(
+    '/analytics/data-sources',
+    ...guard,
+    createCacheMiddleware({
+      cacheService,
+      scope: CACHE_SCOPES.DATA_SOURCES,
+      identifierExtractor: () => 'data-sources',
+      filterExtractor: versionedFilterExtractor('data-sources')
+    }),
+    decisionController.getDataSources
+  );
+
   return router;
 }

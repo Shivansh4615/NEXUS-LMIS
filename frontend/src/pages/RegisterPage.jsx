@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { Check, Eye, EyeOff } from 'lucide-react';
 import { BrandLogo } from '../components/ui/BrandLogo.jsx';
 import { Button } from '../components/ui/Button.jsx';
+import { GoogleSignInButton } from '../components/ui/GoogleSignInButton.jsx';
 import { Input } from '../components/ui/Primitives.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { normalizeApiError } from '../utils/errors.js';
@@ -16,7 +17,7 @@ const PASSWORD_RULES = [
 ];
 
 export function RegisterPage() {
-  const { register, isAuthenticated } = useAuth();
+  const { register, loginWithGoogle, isAuthenticated } = useAuth();
   const navigate = useNavigate();
 
   const [name, setName] = useState('');
@@ -135,12 +136,30 @@ export function RegisterPage() {
             </Button>
           </form>
 
-          <p className="mt-5 pt-4 border-t border-nexus-border text-center text-xs text-nexus-muted">
-            Already have an account?{' '}
-            <Link to="/login" className="font-medium text-nexus-primary hover:underline">
-              Sign in
-            </Link>
-          </p>
+          <div className="mt-5 pt-4 border-t border-nexus-border space-y-3">
+            <GoogleSignInButton
+              text="signup_with"
+              disabled={submitting}
+              onCredential={async (idToken) => {
+                setServerError('');
+                setSubmitting(true);
+                try {
+                  await loginWithGoogle(idToken);
+                  navigate('/', { replace: true });
+                } catch (err) {
+                  setServerError(normalizeApiError(err).message);
+                } finally {
+                  setSubmitting(false);
+                }
+              }}
+            />
+            <p className="text-center text-xs text-nexus-muted">
+              Already have an account?{' '}
+              <Link to="/login" className="font-medium text-nexus-primary hover:underline">
+                Sign in
+              </Link>
+            </p>
+          </div>
         </div>
       </div>
     </div>
