@@ -5,6 +5,8 @@ const GIS_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
 const configuredClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
 
 let gisScriptPromise = null;
+let initializedClientId = null;
+let activeGisCallback = null;
 
 function loadGoogleIdentityScript() {
   if (typeof window === 'undefined') return Promise.reject(new Error('No window'));
@@ -37,6 +39,8 @@ function loadGoogleIdentityScript() {
 
 export function resetGoogleScriptCacheForTests() {
   gisScriptPromise = null;
+  initializedClientId = null;
+  activeGisCallback = null;
 }
 
 /**
@@ -44,6 +48,7 @@ export function resetGoogleScriptCacheForTests() {
  * - Never fakes a Google button when VITE_GOOGLE_CLIENT_ID is unconfigured.
  * - Never trusts decoded tokens client-side; passes raw credential straight to backend POST /api/auth/google.
  * - Never stores Google ID tokens in localStorage or sessionStorage.
+ * - Initializes GIS exactly once per clientId to avoid duplicate initialization warnings across route switches.
  */
 export function GoogleSignInButton({
   clientId = configuredClientId,
@@ -66,29 +71,35 @@ export function GoogleSignInButton({
     setStatus('loading');
     setErrorMsg('');
 
+    const handleResponse = (response) => {
+      if (cancelled) return;
+      const credential = response?.credential;
+      if (!credential || typeof credential !== 'string') {
+        const msg = 'Google Sign-In was cancelled or returned no credential.';
+        setErrorMsg(msg);
+        onError?.(new Error(msg));
+        return;
+      }
+      Promise.resolve(onCredential?.(credential)).catch((err) => {
+        if (!cancelled) {
+          setErrorMsg(err?.message || 'Google authentication failed.');
+        }
+      });
+    };
+
     loadGoogleIdentityScript()
       .then((gisId) => {
         if (cancelled || !gisId || !containerRef.current) return;
-        gisId.initialize({
-          client_id: clientId,
-          auto_select: false,
-          cancel_on_tap_outside: true,
-          callback: (response) => {
-            if (cancelled) return;
-            const credential = response?.credential;
-            if (!credential || typeof credential !== 'string') {
-              const msg = 'Google Sign-In was cancelled or returned no credential.';
-              setErrorMsg(msg);
-              onError?.(new Error(msg));
-              return;
-            }
-            Promise.resolve(onCredential?.(credential)).catch((err) => {
-              if (!cancelled) {
-                setErrorMsg(err?.message || 'Google authentication failed.');
-              }
-            });
-          }
-        });
+        activeGisCallback = handleResponse;
+        if (initializedClientId !== clientId) {
+          gisId.initialize({
+            client_id: clientId,
+            auto_select: false,
+            cancel_on_tap_outside: true,
+            callback: (response) => activeGisCallback?.(response)
+          });
+          initializedClientId = clientId;
+        }
         containerRef.current.innerHTML = '';
         gisId.renderButton(containerRef.current, {
           theme: 'outline',
@@ -109,6 +120,9 @@ export function GoogleSignInButton({
 
     return () => {
       cancelled = true;
+      if (activeGisCallback === handleResponse) {
+        activeGisCallback = null;
+      }
     };
   }, [clientId, text, onCredential, onError]);
 

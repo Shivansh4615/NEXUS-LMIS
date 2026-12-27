@@ -122,24 +122,42 @@ describe('Day 9 API Gateway Decision Routes, Auth, Caching & Invalidation', () =
       .set('Authorization', `Bearer ${analystToken}`);
     assert.equal(bad.status, 400);
 
-    // Invalidation scopes include gaps, alerts, recommendations, forecast
+    // Invalidation scopes include gaps, alerts, recommendations, forecast, data_sources
     for (const scope of [
       CACHE_SCOPES.FORECAST,
       CACHE_SCOPES.GAPS,
       CACHE_SCOPES.ALERTS,
-      CACHE_SCOPES.RECOMMENDATIONS
+      CACHE_SCOPES.RECOMMENDATIONS,
+      CACHE_SCOPES.DATA_SOURCES
     ]) {
       assert.ok(DATASET_INVALIDATION_SCOPES.historical_demand.includes(scope));
     }
 
-    // After invalidating forecast scope, next request is MISS again
+    // Data sources cache populates MISS -> HIT and invalidates on dataset ingestion
+    const dsMiss = await request(app)
+      .get('/api/analytics/data-sources')
+      .set('Authorization', `Bearer ${analystToken}`);
+    assert.equal(dsMiss.status, 200);
+    assert.equal(dsMiss.headers['x-cache'], 'MISS');
+    const dsHit = await request(app)
+      .get('/api/analytics/data-sources')
+      .set('Authorization', `Bearer ${analystToken}`);
+    assert.equal(dsHit.status, 200);
+    assert.equal(dsHit.headers['x-cache'], 'HIT');
+
+    // After invalidating historical_demand, both forecast and data-sources return MISS again
     await cacheService.invalidateByDataset('historical_demand');
     const afterInv = await request(app)
       .get('/api/forecasts/demand?districtId=PB-LDH&horizonMonths=6')
       .set('Authorization', `Bearer ${analystToken}`);
     assert.equal(afterInv.status, 200);
     assert.equal(afterInv.headers['x-cache'], 'MISS');
-    assert.equal(seenCalls.length, 2);
+    const dsAfterInv = await request(app)
+      .get('/api/analytics/data-sources')
+      .set('Authorization', `Bearer ${analystToken}`);
+    assert.equal(dsAfterInv.status, 200);
+    assert.equal(dsAfterInv.headers['x-cache'], 'MISS');
+    assert.equal(seenCalls.length, 4);
 
     // Other decision routes succeed
     for (const p of ['/api/analytics/gaps', '/api/analytics/shortages', '/api/analytics/oversupply', '/api/alerts', '/api/recommendations', '/api/analytics/data-sources']) {

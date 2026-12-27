@@ -34,31 +34,54 @@ export function AuthProvider({ children, skipInitialRestore = false }) {
     return () => setSessionExpiredHandler(null);
   }, [clearPrivateState]);
 
+  const restoreWithEpoch = useCallback(
+    (isActive = () => true) => {
+      const epoch = authEpochRef.current;
+      return restoreSession()
+        .then((session) => {
+          if (!isActive() || epoch !== authEpochRef.current) return;
+          if (session?.accessToken && session?.user) {
+            setUser(session.user);
+            setPermissions(session.permissions || session.user.permissions || []);
+            setStatus('authenticated');
+          } else {
+            setAccessToken(null);
+            setStatus('unauthenticated');
+          }
+        })
+        .catch(() => {
+          if (!isActive() || epoch !== authEpochRef.current) return;
+          setAccessToken(null);
+          setStatus('unauthenticated');
+        });
+    },
+    []
+  );
+
   useEffect(() => {
     if (skipInitialRestore) return undefined;
     let active = true;
-    const epoch = authEpochRef.current;
-    restoreSession()
-      .then((session) => {
-        if (!active || epoch !== authEpochRef.current) return;
-        if (session?.accessToken && session?.user) {
-          setUser(session.user);
-          setPermissions(session.permissions || session.user.permissions || []);
-          setStatus('authenticated');
-        } else {
-          setAccessToken(null);
-          setStatus('unauthenticated');
-        }
-      })
-      .catch(() => {
-        if (!active) return;
-        setAccessToken(null);
-        setStatus('unauthenticated');
-      });
+    restoreWithEpoch(() => active);
     return () => {
       active = false;
     };
-  }, [skipInitialRestore]);
+  }, [skipInitialRestore, restoreWithEpoch]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || skipInitialRestore) return undefined;
+    let active = true;
+    const handlePageShow = (event) => {
+      if (!event?.persisted) return;
+      clearPrivateState();
+      setStatus('loading');
+      restoreWithEpoch(() => active);
+    };
+    window.addEventListener('pageshow', handlePageShow);
+    return () => {
+      active = false;
+      window.removeEventListener('pageshow', handlePageShow);
+    };
+  }, [clearPrivateState, restoreWithEpoch, skipInitialRestore]);
 
   const applySession = useCallback((session) => {
     setUser(session.user);
@@ -69,7 +92,13 @@ export function AuthProvider({ children, skipInitialRestore = false }) {
 
   const login = useCallback(
     async (credentials) => {
+      authEpochRef.current += 1;
+      const epoch = authEpochRef.current;
       const session = await loginWithPassword(credentials);
+      if (epoch !== authEpochRef.current) {
+        setAccessToken(null);
+        return null;
+      }
       queryClient.clear();
       return applySession(session);
     },
@@ -78,7 +107,13 @@ export function AuthProvider({ children, skipInitialRestore = false }) {
 
   const register = useCallback(
     async (payload) => {
+      authEpochRef.current += 1;
+      const epoch = authEpochRef.current;
       const session = await registerAccount(payload);
+      if (epoch !== authEpochRef.current) {
+        setAccessToken(null);
+        return null;
+      }
       queryClient.clear();
       return applySession(session);
     },
@@ -87,7 +122,13 @@ export function AuthProvider({ children, skipInitialRestore = false }) {
 
   const loginWithGoogle = useCallback(
     async (idToken) => {
+      authEpochRef.current += 1;
+      const epoch = authEpochRef.current;
       const session = await authenticateWithGoogleIdToken(idToken);
+      if (epoch !== authEpochRef.current) {
+        setAccessToken(null);
+        return null;
+      }
       queryClient.clear();
       return applySession(session);
     },
@@ -95,6 +136,7 @@ export function AuthProvider({ children, skipInitialRestore = false }) {
   );
 
   const logout = useCallback(async () => {
+    authEpochRef.current += 1;
     try {
       await logoutSession();
       if (typeof window !== 'undefined' && window.google?.accounts?.id?.disableAutoSelect) {

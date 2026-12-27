@@ -1,14 +1,25 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GoogleSignInButton, resetGoogleScriptCacheForTests } from '../components/ui/GoogleSignInButton.jsx';
+import { AuthProvider, useAuth } from '../context/AuthContext.jsx';
 import { FilterProvider } from '../context/FilterContext.jsx';
 import AlertsPage from '../pages/AlertsPage.jsx';
 import RecommendationsPage from '../pages/RecommendationsPage.jsx';
 import DataSourcesPage from '../pages/DataSourcesPage.jsx';
+import { getAccessToken, setAccessToken } from '../services/apiClient.js';
+import * as authService from '../services/authService.js';
 import { buildCsvDocument, escapeCsvCell } from '../utils/csvExport.js';
 import * as lmisService from '../services/lmisService.js';
+
+vi.mock('../services/authService.js', () => ({
+  restoreSession: vi.fn(),
+  loginWithPassword: vi.fn(),
+  registerAccount: vi.fn(),
+  authenticateWithGoogleIdToken: vi.fn(),
+  logoutSession: vi.fn()
+}));
 
 vi.mock('../services/lmisService.js', () => ({
   fetchGeography: vi.fn(),
@@ -95,6 +106,120 @@ describe('Day 11 Google Identity Services Button', () => {
     await waitFor(() => {
       expect(onError).toHaveBeenCalled();
     });
+  });
+
+  it('initializes GIS only once per clientId across route remounts and updates active callback', async () => {
+    let capturedCallback = null;
+    window.google = {
+      accounts: {
+        id: {
+          initialize: vi.fn((cfg) => {
+            capturedCallback = cfg.callback;
+          }),
+          renderButton: vi.fn()
+        }
+      }
+    };
+
+    const firstHandler = vi.fn().mockResolvedValue(undefined);
+    const secondHandler = vi.fn().mockResolvedValue(undefined);
+
+    const { unmount } = render(
+      <GoogleSignInButton clientId="12345.apps.googleusercontent.com" onCredential={firstHandler} text="signin_with" />
+    );
+    await waitFor(() => expect(window.google.accounts.id.initialize).toHaveBeenCalledTimes(1));
+    unmount();
+
+    render(
+      <GoogleSignInButton clientId="12345.apps.googleusercontent.com" onCredential={secondHandler} text="signup_with" />
+    );
+    await waitFor(() => expect(window.google.accounts.id.renderButton).toHaveBeenCalledTimes(2));
+    expect(window.google.accounts.id.initialize).toHaveBeenCalledTimes(1);
+
+    capturedCallback({ credential: 'tok-from-register' });
+    await waitFor(() => expect(secondHandler).toHaveBeenCalledWith('tok-from-register'));
+    expect(firstHandler).not.toHaveBeenCalled();
+  });
+});
+
+describe('Day 11 Auth Late-Response Race & bfcache Guards', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setAccessToken(null);
+  });
+
+  it('ignores late restoreSession rejection after login, late Google login after logout, and re-validates on bfcache pageshow', async () => {
+    let rejectInitialRestore;
+    authService.restoreSession.mockImplementationOnce(
+      () => new Promise((_, reject) => { rejectInitialRestore = reject; })
+    );
+    authService.loginWithPassword.mockResolvedValue({
+      accessToken: 'fresh-login-token',
+      user: { userId: 'u-1', role: 'analyst', email: 'qa@nexus.test' },
+      permissions: []
+    });
+    let resolveLateGoogle;
+    authService.authenticateWithGoogleIdToken.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveLateGoogle = resolve; })
+    );
+    authService.logoutSession.mockResolvedValue(undefined);
+
+    let authRef;
+    function Probe() {
+      authRef = useAuth();
+      return <div data-testid="auth-status">{authRef.status}:{authRef.user?.userId || 'none'}</div>;
+    }
+
+    const qc = new QueryClient();
+    render(
+      <QueryClientProvider client={qc}>
+        <AuthProvider>
+          <Probe />
+        </AuthProvider>
+      </QueryClientProvider>
+    );
+
+    // Log in while initial restore is still pending, then let initial restore reject late
+    await act(async () => {
+      await authRef.login({ email: 'qa@nexus.test', password: 'secret' });
+    });
+    await act(async () => {
+      rejectInitialRestore(new Error('401 expired cookie'));
+    });
+    expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated:u-1');
+
+    // Start Google login, log out while it is in flight, then let Google login resolve late
+    let pendingGoogle;
+    await act(async () => {
+      pendingGoogle = authRef.loginWithGoogle('late.google.jwt');
+      await authRef.logout();
+    });
+    await act(async () => {
+      resolveLateGoogle({
+        accessToken: 'stale-google-token',
+        user: { userId: 'u-stale', role: 'analyst' },
+        permissions: []
+      });
+      await pendingGoogle;
+    });
+    expect(screen.getByTestId('auth-status')).toHaveTextContent('unauthenticated:none');
+    expect(getAccessToken()).toBeNull();
+
+    // Simulate bfcache restoration (pageshow persisted=true) -> must clear private state and re-check session
+    authService.restoreSession.mockResolvedValueOnce(null);
+    await act(async () => {
+      await authRef.login({ email: 'qa@nexus.test', password: 'secret' });
+    });
+    expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated:u-1');
+    await act(async () => {
+      const evt = new Event('pageshow');
+      Object.defineProperty(evt, 'persisted', { value: true });
+      window.dispatchEvent(evt);
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('auth-status')).toHaveTextContent('unauthenticated:none');
+    });
+    expect(getAccessToken()).toBeNull();
   });
 });
 

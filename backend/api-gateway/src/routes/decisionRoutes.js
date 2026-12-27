@@ -142,7 +142,7 @@ export function createDecisionRouter({
     ...guard,
     createCacheMiddleware({
       cacheService,
-      scope: CACHE_SCOPES.TAXONOMY,
+      scope: CACHE_SCOPES.DATA_SOURCES,
       identifierExtractor: () => 'data-sources',
       filterExtractor: versionedFilterExtractor('data-sources')
     }),

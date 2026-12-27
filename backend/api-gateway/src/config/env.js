@@ -6,9 +6,11 @@ import { z } from 'zod';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Load root .env if present; ignore cleanly when injected by Docker/CI
-dotenv.config({ path: path.resolve(__dirname, '../../../../.env') });
-dotenv.config();
+// Load root .env if present (skipped in NODE_ENV=test so local .env never alters unit tests)
+if (process.env.NODE_ENV !== 'test') {
+  dotenv.config({ path: path.resolve(__dirname, '../../../../.env') });
+  dotenv.config();
+}
 
 const PLACEHOLDER_PATTERN = /change_me|replace_me|example_secret/i;
 
@@ -229,6 +231,7 @@ export function parseEnv(rawEnv = process.env) {
         sector: data.CACHE_TTL_SECTOR_TRADE_SECONDS,
         trade: data.CACHE_TTL_SECTOR_TRADE_SECONDS,
         taxonomy: data.CACHE_TTL_TAXONOMY_SECONDS,
+        data_sources: data.CACHE_TTL_OVERVIEW_SECONDS,
         forecast: data.CACHE_TTL_FORECAST_SECONDS,
         gaps: data.CACHE_TTL_OVERVIEW_SECONDS,
         alerts: data.CACHE_TTL_OVERVIEW_SECONDS,
