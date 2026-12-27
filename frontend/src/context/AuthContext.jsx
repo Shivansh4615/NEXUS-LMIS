@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { setAccessToken, setSessionExpiredHandler } from '../services/apiClient.js';
+import { bumpAuthEpoch, setAccessToken, setSessionExpiredHandler } from '../services/apiClient.js';
 import {
   authenticateWithGoogleIdToken,
   loginWithPassword,
@@ -21,7 +21,7 @@ export function AuthProvider({ children, skipInitialRestore = false }) {
 
   const clearPrivateState = useCallback(() => {
     authEpochRef.current += 1;
-    setAccessToken(null);
+    bumpAuthEpoch();
     setUser(null);
     setPermissions([]);
     setStatus('unauthenticated');
@@ -93,9 +93,10 @@ export function AuthProvider({ children, skipInitialRestore = false }) {
   const login = useCallback(
     async (credentials) => {
       authEpochRef.current += 1;
+      bumpAuthEpoch();
       const epoch = authEpochRef.current;
       const session = await loginWithPassword(credentials);
-      if (epoch !== authEpochRef.current) {
+      if (!session || epoch !== authEpochRef.current) {
         setAccessToken(null);
         return null;
       }
@@ -108,9 +109,10 @@ export function AuthProvider({ children, skipInitialRestore = false }) {
   const register = useCallback(
     async (payload) => {
       authEpochRef.current += 1;
+      bumpAuthEpoch();
       const epoch = authEpochRef.current;
       const session = await registerAccount(payload);
-      if (epoch !== authEpochRef.current) {
+      if (!session || epoch !== authEpochRef.current) {
         setAccessToken(null);
         return null;
       }
@@ -123,9 +125,10 @@ export function AuthProvider({ children, skipInitialRestore = false }) {
   const loginWithGoogle = useCallback(
     async (idToken) => {
       authEpochRef.current += 1;
+      bumpAuthEpoch();
       const epoch = authEpochRef.current;
       const session = await authenticateWithGoogleIdToken(idToken);
-      if (epoch !== authEpochRef.current) {
+      if (!session || epoch !== authEpochRef.current) {
         setAccessToken(null);
         return null;
       }
@@ -137,6 +140,7 @@ export function AuthProvider({ children, skipInitialRestore = false }) {
 
   const logout = useCallback(async () => {
     authEpochRef.current += 1;
+    bumpAuthEpoch();
     try {
       await logoutSession();
       if (typeof window !== 'undefined' && window.google?.accounts?.id?.disableAutoSelect) {
