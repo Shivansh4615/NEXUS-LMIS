@@ -263,7 +263,14 @@ export class AuthService {
       return { revoked: false };
     }
     const tokenHash = this.tokenService.hashRefreshToken(rawRefreshToken);
-    return this.refreshTokenRepository.revokeByTokenHash(tokenHash, 'logout');
+    const stored = await this.refreshTokenRepository.findByTokenHash(tokenHash);
+    if (!stored) {
+      return { revoked: false };
+    }
+    // Revoke the entire token family so delayed concurrent refresh responses
+    // carrying rotated child cookies cannot resurrect the logged-out session.
+    const outcome = await this.refreshTokenRepository.revokeFamily(stored.tokenFamilyId, 'logout');
+    return { revoked: outcome.modifiedCount > 0 };
   }
 
   async getProfile(userId) {

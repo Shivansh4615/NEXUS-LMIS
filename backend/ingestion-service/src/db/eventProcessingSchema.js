@@ -46,6 +46,9 @@ export const KAFKA_EVENT_VALIDATORS = {
         isSynthetic: { bsonType: 'bool' },
         cacheInvalidationPending: { bsonType: ['bool', 'null'] },
         cacheInvalidatedAt: { bsonType: ['date', 'null'] },
+        completionPublishPending: { bsonType: ['bool', 'null'] },
+        completionPublishedAt: { bsonType: ['date', 'null'] },
+        completionEventPayload: { bsonType: ['object', 'null'] },
         resultSummary: { bsonType: ['object', 'null'] }
       }
     }

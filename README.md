@@ -25,7 +25,7 @@ India's skilling ecosystem trains lakhs of candidates every year across ITIs, PM
 
 | Module | Capability | Current Status |
 | :--- | :--- | :--- |
-| **Presentation Shell** | Enterprise React 18 + Tailwind + Recharts + TanStack Query dashboard, midnight-navy collapsible sidebar + mobile drawer, in-memory JWT + HttpOnly refresh auth, Overview / Demand / Supply / Forecasting / Skill Gaps / Settings ([frontend-architecture.md](docs/frontend-architecture.md)) | **Implemented (Days 1 & 10)** |
+| **Presentation Shell** | Enterprise React 18 + Tailwind + Recharts + Leaflet + TanStack Query dashboard, Google Identity Services UI (`POST /api/auth/google`), Overview / Demand / Supply / Forecasting / Skill Gaps / Geography / Alerts / Recommendations / Data Sources / Settings ([frontend-architecture.md](docs/frontend-architecture.md)) | **Implemented (Days 1, 10 & 11)** |
 | **API Gateway** | Express.js foundation, env config, Zod validation, structured logging, error handling, `/api/health`, `/api/ready`, plus Day 6 Auth/RBAC (`register`, `login`, `google`, `refresh`, `logout`, `me`) | **Implemented (Days 1 & 6)** |
 | **Intelligence Service** | Node.js + Express + MongoDB driver layer skeleton, `/internal/health` (liveness) & `/internal/ready` (503 readiness) | **Implemented (Day 1)** |
 | **Infrastructure** | Docker Compose (MongoDB, Redis, Kafka KRaft, services), Redis config, CI workflow | **Configured & Verified (Docker Desktop 6/6 containers healthy)** |
@@ -38,7 +38,7 @@ India's skilling ecosystem trains lakhs of candidates every year across ITIs, PM
 | **Redis Caching & Rate Limiting** | Official `redis` singleton client, versioned `nexus:v1:*` namespace caching (`INCR` post-ingestion invalidation, zero `KEYS *`), single-flight stampede guard, Lua-atomic distributed rate limiting (`auth`, `ingestion`, `analytics_read`, `api`) with bounded memory fallback (`docs/redis-caching.md`) | **Implemented (Day 8)** |
 | **Intelligence Aggregation APIs** | 8 MongoDB aggregation pipeline endpoints (`/internal/overview`, `/geography`, `/geography/:stateId/districts`, `/districts/:districtId`, `/sectors`, `/sectors/:sectorId`, `/trades`, `/trades/:tradeId`) proxied via cached Gateway `/api/analytics/*` routes | **Implemented (Day 8)** |
 | **Forecasting & Gap Engine** | Baseline time-series forecasting (`naive`, `moving-average`, `ses`, `linear-trend`, `holt-trend`, 3m/6m horizons) with rolling-origin evaluation, 90% residual intervals, comparable demand-supply gaps, 7 alert rules, advisory recommendations, and cached authenticated Gateway APIs ([forecasting-methodology.md](docs/forecasting-methodology.md)) | **Implemented (Day 9)** |
-| **Observability** | Prometheus metrics scraping & Grafana dashboards | Planned (config placeholders added) |
+| **Observability & Worker** | `prom-client` internal `/metrics` on Gateway (`:5000`), Intelligence (`:8081`), & persistent Kafka Ingestion Worker (`:9100`, `--profile worker`); optional Prometheus (`:9090`) + Grafana (`:3001`, **NEXUS LMIS — System Operations** dashboard) + 6 alert rules (`--profile monitoring`); runbook in [observability-and-runbook.md](docs/observability-and-runbook.md) | **Implemented (Day 12)** |
 
 ## 4. Technology Stack
 
@@ -65,9 +65,10 @@ flowchart TB
     INTEL --> MONGO
     GW --> MONGO
 
-    PROM["Prometheus\n(Planned Scrape)"] -.-> GW
+    PROM["Prometheus v2.55\n(:9090 | --profile monitoring)"] -.-> GW
     PROM -.-> INTEL
-    GRAF["Grafana\n(Planned Dashboards)"] -.-> PROM
+    PROM -.-> ING
+    GRAF["Grafana 11.4\n(:3001 | System Operations)"] -.-> PROM
 ```
 
 See [docs/architecture.md](docs/architecture.md) for detailed layer responsibilities and network boundaries.
@@ -176,12 +177,21 @@ Start the stack (databases, Kafka, and `intelligence-service` remain on `nexus-i
 docker compose up --build -d
 ```
 
-For local debugging where localhost access to MongoDB (`27017`), Redis (`6379`), Kafka (`9092`), or Intelligence Service (`8081`) is explicitly needed:
+Optional Compose profiles:
+```bash
+docker compose --profile worker up --build -d                     # 7 containers (+ persistent ingestion-worker)
+docker compose --profile monitoring up -d                         # 8 containers (+ Prometheus :9090, Grafana :3001)
+docker compose --profile worker --profile monitoring up --build -d # 9 containers (full stack)
+```
+
+For local debugging where localhost access to MongoDB (`27017`), Redis (`6379`), Kafka (`29092`), or Intelligence Service (`8081`) is explicitly needed:
 ```bash
 docker compose -f docker-compose.yml -f infrastructure/docker/docker-compose.dev.yml up --build -d
 ```
 
-> **Note (Environment Status):** Verified locally on Docker Desktop with all 6 containers (`nexus-mongodb`, `nexus-redis`, `nexus-kafka`, `nexus-intelligence-service`, `nexus-api-gateway`, `nexus-frontend`) healthy.
+Production placeholder template: see `.env.production.example` (never commit real secrets). Operational troubleshooting: [docs/observability-and-runbook.md](docs/observability-and-runbook.md). Academic walkthrough: [docs/demonstration-guide.md](docs/demonstration-guide.md).
+
+> **Note (Scope & Limitations):** NEXUS LMIS is a demonstrable MVP built on **synthetic** pilot data (`12` districts across Punjab, Haryana, and Delhi; `3,240` records per dataset = `12,960` total). It is **not** an officially deployed government portal. Official LGD/NCO/NSQF codes remain unverified (`null`), forecast intervals are exploratory and uncalibrated, mismatch indicators are heuristic, training recommendations are advisory, and single-node Docker infrastructure is **not** highly available.
 
 ## 9. API Documentation Overview
 
@@ -198,9 +208,20 @@ Full API contracts and planned domain routes are tracked in [docs/api-documentat
 
 ## 10. Development Roadmap
 
-The project follows the compressed roadmap (**Days 1–10 completed**: foundation, data collection, normalisation, MongoDB hardening, dev environment, auth/RBAC/Google OAuth 2.0, Kafka event-driven ingestion, Redis caching/rate limiting/Intelligence aggregation APIs, statistical forecasting/gaps/alerts/recommendations, and enterprise React 18 dashboard with real backend integration; **Days 11–12 remaining**: Day 11 India map/district drilldown/Google Sign-In UI/full alerts & recommendations consoles, Day 12 final integration/observability/demo). See [docs/development-roadmap.md](docs/development-roadmap.md), [docs/frontend-architecture.md](docs/frontend-architecture.md), and [docs/architecture/language-strategy.md](docs/architecture/language-strategy.md).
+The project follows the compressed 12-day roadmap (**Days 1–11 merged to `develop`**, **Day 12 release candidate `v1.0.0` prep**: Prometheus/Grafana observability, persistent Kafka ingestion worker, lease fencing, completion-event & cache-invalidation recovery, cookie-level logout race fix, non-root backend containers, `.env.production.example`, CI `promtool`/Compose matrix, runbook, and demo guide; tag/release pending final approval). See [docs/development-roadmap.md](docs/development-roadmap.md), [docs/frontend-architecture.md](docs/frontend-architecture.md), [docs/google-oauth-setup.md](docs/google-oauth-setup.md), [docs/observability-and-runbook.md](docs/observability-and-runbook.md), and [docs/demonstration-guide.md](docs/demonstration-guide.md).
 
-## 11. Contribution Guidelines
+## 11. Application Screenshots
+
+Captured from the live local Docker Compose stack (`docs/screenshots/`):
+
+- **Auth & Overview:** [login.png](docs/screenshots/login.png) · [overview.png](docs/screenshots/overview.png) · [tablet-overview.png](docs/screenshots/tablet-overview.png) · [mobile-dashboard.png](docs/screenshots/mobile-dashboard.png)
+- **Analytics & Forecasting:** [demand.png](docs/screenshots/demand.png) · [supply.png](docs/screenshots/supply.png) · [forecasting.png](docs/screenshots/forecasting.png) · [skill-gaps.png](docs/screenshots/skill-gaps.png)
+- **Geography & Decision Support:** [geography.png](docs/screenshots/geography.png) · [alerts.png](docs/screenshots/alerts.png) · [recommendations.png](docs/screenshots/recommendations.png) · [data-sources.png](docs/screenshots/data-sources.png) · [settings.png](docs/screenshots/settings.png)
+- **Observability:** [prometheus-targets.png](docs/screenshots/prometheus-targets.png) · [grafana-operations.png](docs/screenshots/grafana-operations.png)
+
+*(Notes: All figures reflect the synthetic 12-district pilot dataset; `settings.png` shows a temporary QA account removed after capture. Chrome Windows DPI `fullPage` screenshots clip the far-right margin on desktop captures. Owner manually verified Google Sign-In works in normal Chrome; the automated isolated-context `gsi/button` HTTP `403` is tracked separately as an unresolved browser-context discrepancy. Not claimed as national-scale production ready.)*
+
+## 12. Contribution Guidelines
 
 1. Never commit directly to `main`. Branch from `develop` using `feature/day-XX-<topic>`.
 2. Keep pull requests focused, link them to GitHub issues (`Closes #<id>`), and run all unit/build tests before requesting review.

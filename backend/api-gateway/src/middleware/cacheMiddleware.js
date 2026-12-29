@@ -1,4 +1,5 @@
 import { logger } from '../config/logger.js';
+import { gatewayMetrics } from '../observability/metrics.js';
 import { buildCacheKey } from '../services/cacheService.js';
 
 /**
@@ -25,6 +26,7 @@ export function createCacheMiddleware({
     const cacheBypassRequested = req.headers['cache-control']?.includes('no-cache');
     if (cacheBypassRequested) {
       res.set('X-Cache', 'BYPASS');
+      gatewayMetrics.recordCacheOp({ scope, outcome: 'bypass' });
       logger.debug('Cache BYPASS due to client no-cache header', {
         event: 'CACHE_BYPASS',
         scope
@@ -38,6 +40,7 @@ export function createCacheMiddleware({
 
     if (version === null) {
       res.set('X-Cache', 'BYPASS');
+      gatewayMetrics.recordCacheOp({ scope, outcome: 'bypass' });
       return next();
     }
 
@@ -46,6 +49,7 @@ export function createCacheMiddleware({
 
     if (cached.hit) {
       res.set('X-Cache', 'HIT');
+      gatewayMetrics.recordCacheOp({ scope, outcome: 'hit' });
       if (cached.redisMs !== null && cached.redisMs !== undefined) {
         res.set('X-Cache-Redis-Ms', String(cached.redisMs));
       }
@@ -66,6 +70,7 @@ export function createCacheMiddleware({
     }
 
     res.set('X-Cache', cached.bypass ? 'BYPASS' : 'MISS');
+    gatewayMetrics.recordCacheOp({ scope, outcome: cached.bypass ? 'bypass' : 'miss' });
     if (cached.redisMs !== null && cached.redisMs !== undefined) {
       res.set('X-Cache-Redis-Ms', String(cached.redisMs));
     }

@@ -33,6 +33,6 @@ export const IngestionJobSchema = z.object({
       code: z.string().trim().min(1),
       message: z.string().trim().min(1)
     })
-  ),
+  ).max(500),
   processingStatus: IngestionJobStatusSchema
 });

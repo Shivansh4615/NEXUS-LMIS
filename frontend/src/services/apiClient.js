@@ -4,6 +4,7 @@ const baseURL = import.meta.env.VITE_API_BASE_URL || '/api';
 
 // Access token kept strictly in JS memory — NEVER written to localStorage or sessionStorage.
 let inMemoryAccessToken = null;
+let authTokenEpoch = 0;
 let refreshPromise = null;
 let onSessionExpiredCallback = null;
 
@@ -13,6 +14,16 @@ export function setAccessToken(token) {
 
 export function getAccessToken() {
   return inMemoryAccessToken;
+}
+
+export function getAuthEpoch() {
+  return authTokenEpoch;
+}
+
+export function bumpAuthEpoch() {
+  authTokenEpoch += 1;
+  inMemoryAccessToken = null;
+  return authTokenEpoch;
 }
 
 export function setSessionExpiredHandler(handler) {
@@ -53,15 +64,21 @@ function shouldAttemptRefresh(config) {
  */
 export async function performSingleFlightRefresh() {
   if (!refreshPromise) {
+    const epoch = authTokenEpoch;
     refreshPromise = apiClient
       .post('/auth/refresh', {})
       .then((res) => {
+        if (epoch !== authTokenEpoch) {
+          return null;
+        }
         const nextToken = res.data?.accessToken || null;
         setAccessToken(nextToken);
         return res.data;
       })
       .catch((err) => {
-        setAccessToken(null);
+        if (epoch === authTokenEpoch) {
+          setAccessToken(null);
+        }
         throw err;
       })
       .finally(() => {
@@ -87,15 +104,16 @@ apiClient.interceptors.response.use(
     const originalConfig = error?.config;
     if (error?.response?.status === 401 && shouldAttemptRefresh(originalConfig)) {
       originalConfig._retry = true;
+      const epoch = authTokenEpoch;
       try {
         const refreshed = await performSingleFlightRefresh();
-        if (refreshed?.accessToken) {
+        if (epoch === authTokenEpoch && refreshed?.accessToken) {
           originalConfig.headers = originalConfig.headers || {};
           originalConfig.headers.Authorization = `Bearer ${refreshed.accessToken}`;
           return apiClient(originalConfig);
         }
       } catch (refreshError) {
-        if (onSessionExpiredCallback) {
+        if (epoch === authTokenEpoch && onSessionExpiredCallback) {
           onSessionExpiredCallback();
         }
         return Promise.reject(refreshError);
@@ -107,6 +125,7 @@ apiClient.interceptors.response.use(
 
 export function resetRefreshFlightForTests() {
   refreshPromise = null;
+  authTokenEpoch = 0;
 }
 
 export async function fetchApiHealth() {

@@ -38,6 +38,7 @@ function createFakeRedis({ failAll = false } = {}) {
     },
     async set(key, value, opts = {}) {
       if (failAll) throw new Error('Redis down');
+      if (opts.NX && store.has(key)) return null;
       store.set(key, value);
       if (opts.EX) ttls.set(key, opts.EX);
       return 'OK';
@@ -58,9 +59,25 @@ function createFakeRedis({ failAll = false } = {}) {
       store.set(key, String(next));
       return next;
     },
-    async eval(_script, { keys, arguments: args }) {
+    async eval(script, { keys, arguments: args }) {
       if (failAll) throw new Error('Redis down');
       evalCalls += 1;
+      if (typeof script === 'string' && script.includes('freshGen')) {
+        const [verKey, genKey] = keys;
+        const freshGen = args[0];
+        const ver = store.has(verKey) ? store.get(verKey) : null;
+        if (ver === null) {
+          store.set(genKey, freshGen);
+          store.set(verKey, '1');
+          return [freshGen, '1'];
+        }
+        let gen = store.has(genKey) ? store.get(genKey) : null;
+        if (gen === null) {
+          store.set(genKey, freshGen);
+          gen = freshGen;
+        }
+        return [gen, ver];
+      }
       const key = keys[0];
       const windowMs = Number(args[0]);
       const next = Number(store.get(key) || 0) + 1;
@@ -125,12 +142,14 @@ describe('Day 8 Redis Client Helpers & Cache Service', () => {
     assert.equal(corrupt.hit, false);
     assert.equal(fakeRedis.store.has('bad-key'), false);
 
-    // Version bump invalidation without KEYS * (first INCR bumps missing key from 0 -> 1)
-    assert.equal(await cache.getNamespaceVersion(CACHE_SCOPES.OVERVIEW), 0);
+    // Version bump invalidation without KEYS * (missing key initializes generation+ver=1; INCR advances ver)
+    const initialToken = await cache.getNamespaceVersion(CACHE_SCOPES.OVERVIEW);
+    assert.match(String(initialToken), /^[a-f0-9]{16}-1$/);
     const inv = await cache.invalidateByDataset('job_demand');
     assert.equal(inv.invalidated, true);
-    assert.equal(inv.versions.overview, 1);
-    assert.equal(await cache.getNamespaceVersion(CACHE_SCOPES.OVERVIEW), 1);
+    assert.equal(inv.versions.overview, 2);
+    const bumpedToken = await cache.getNamespaceVersion(CACHE_SCOPES.OVERVIEW);
+    assert.equal(bumpedToken, `${initialToken.split('-')[0]}-2`);
 
     await cache.del(key);
     assert.equal(await cache.ttl(key), -2);

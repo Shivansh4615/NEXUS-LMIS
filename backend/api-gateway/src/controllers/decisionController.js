@@ -33,6 +33,7 @@ export function createDecisionController(intelligenceProxy) {
     getShortages: forward('/internal/analytics/shortages'),
     getOversupply: forward('/internal/analytics/oversupply'),
     getAlerts: forward('/internal/alerts'),
-    getRecommendations: forward('/internal/recommendations')
+    getRecommendations: forward('/internal/recommendations'),
+    getDataSources: forward('/internal/data-sources')
   };
 }

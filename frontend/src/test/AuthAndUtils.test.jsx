@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   apiClient,
+  bumpAuthEpoch,
   getAccessToken,
   performSingleFlightRefresh,
   resetRefreshFlightForTests,
@@ -90,5 +91,31 @@ describe('Day 10 In-Memory Token & Single-Flight Refresh', () => {
     expect(getAccessToken()).toBe('rotated-access-token');
     expect(localStorage.length).toBe(0);
     expect(sessionStorage.length).toBe(0);
+  });
+
+  it('prevents delayed refresh responses arriving after logout epoch bump from restoring in-memory accessToken', async () => {
+    let resolveStaleRefresh;
+    vi.spyOn(apiClient, 'post')
+      .mockImplementationOnce(
+        () => new Promise((resolve) => { resolveStaleRefresh = resolve; })
+      )
+      .mockImplementationOnce(async () => ({
+        data: { accessToken: 'new-session-token', user: { userId: 'u2', role: 'analyst' } }
+      }));
+
+    const pendingRefresh = performSingleFlightRefresh();
+    bumpAuthEpoch();
+    expect(getAccessToken()).toBeNull();
+
+    resolveStaleRefresh({
+      data: { accessToken: 'stale-post-logout-token', user: { userId: 'u1', role: 'analyst' } }
+    });
+    const staleResult = await pendingRefresh;
+    expect(staleResult).toBeNull();
+    expect(getAccessToken()).toBeNull();
+
+    const freshResult = await performSingleFlightRefresh();
+    expect(freshResult.accessToken).toBe('new-session-token');
+    expect(getAccessToken()).toBe('new-session-token');
   });
 });

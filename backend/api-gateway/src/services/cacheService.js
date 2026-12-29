@@ -5,6 +5,34 @@ import { connectRedis } from '../config/redis.js';
 
 export const CACHE_KEY_PREFIX = 'nexus:v1';
 export const VERSION_KEY_PREFIX = 'nexus:ver';
+export const GENERATION_KEY_PREFIX = 'nexus:gen';
+const GEN_VER_PATTERN = /^[a-f0-9]{8,32}-\d+$/;
+
+/**
+ * Atomically reads or initializes a cache namespace's (generation, version) pair in Redis.
+ * Prevents concurrent readers from ever pairing an old generation ID with a reset version counter.
+ * Compatible with existing ingestion-service INCR calls against nexus:ver:<scope>.
+ */
+export const GET_OR_INIT_NAMESPACE_LUA = `
+local verKey = KEYS[1]
+local genKey = KEYS[2]
+local freshGen = ARGV[1]
+
+local ver = redis.call('GET', verKey)
+if not ver then
+  redis.call('SET', genKey, freshGen)
+  redis.call('SET', verKey, '1')
+  return { freshGen, '1' }
+end
+
+local gen = redis.call('GET', genKey)
+if not gen then
+  redis.call('SET', genKey, freshGen)
+  gen = freshGen
+end
+
+return { gen, ver }
+`;
 
 export const CACHE_SCOPES = Object.freeze({
   OVERVIEW: 'overview',
@@ -13,6 +41,7 @@ export const CACHE_SCOPES = Object.freeze({
   SECTOR: 'sector',
   TRADE: 'trade',
   TAXONOMY: 'taxonomy',
+  DATA_SOURCES: 'data_sources',
   FORECAST: 'forecast',
   GAPS: 'gaps',
   ALERTS: 'alerts',
@@ -26,6 +55,7 @@ export const DEFAULT_CACHE_TTLS = Object.freeze({
   [CACHE_SCOPES.SECTOR]: 600,
   [CACHE_SCOPES.TRADE]: 600,
   [CACHE_SCOPES.TAXONOMY]: 3600,
+  [CACHE_SCOPES.DATA_SOURCES]: 300,
   [CACHE_SCOPES.FORECAST]: 900,
   [CACHE_SCOPES.GAPS]: 300,
   [CACHE_SCOPES.ALERTS]: 300,
@@ -39,6 +69,7 @@ export const DATASET_INVALIDATION_SCOPES = Object.freeze({
     CACHE_SCOPES.DISTRICT,
     CACHE_SCOPES.SECTOR,
     CACHE_SCOPES.TRADE,
+    CACHE_SCOPES.DATA_SOURCES,
     CACHE_SCOPES.FORECAST,
     CACHE_SCOPES.GAPS,
     CACHE_SCOPES.ALERTS,
@@ -50,6 +81,7 @@ export const DATASET_INVALIDATION_SCOPES = Object.freeze({
     CACHE_SCOPES.DISTRICT,
     CACHE_SCOPES.SECTOR,
     CACHE_SCOPES.TRADE,
+    CACHE_SCOPES.DATA_SOURCES,
     CACHE_SCOPES.FORECAST,
     CACHE_SCOPES.GAPS,
     CACHE_SCOPES.ALERTS,
@@ -61,6 +93,7 @@ export const DATASET_INVALIDATION_SCOPES = Object.freeze({
     CACHE_SCOPES.DISTRICT,
     CACHE_SCOPES.SECTOR,
     CACHE_SCOPES.TRADE,
+    CACHE_SCOPES.DATA_SOURCES,
     CACHE_SCOPES.FORECAST,
     CACHE_SCOPES.GAPS,
     CACHE_SCOPES.ALERTS,
@@ -72,6 +105,7 @@ export const DATASET_INVALIDATION_SCOPES = Object.freeze({
     CACHE_SCOPES.DISTRICT,
     CACHE_SCOPES.SECTOR,
     CACHE_SCOPES.TRADE,
+    CACHE_SCOPES.DATA_SOURCES,
     CACHE_SCOPES.FORECAST,
     CACHE_SCOPES.GAPS,
     CACHE_SCOPES.ALERTS,
@@ -79,6 +113,7 @@ export const DATASET_INVALIDATION_SCOPES = Object.freeze({
   ],
   districts: [
     CACHE_SCOPES.TAXONOMY,
+    CACHE_SCOPES.DATA_SOURCES,
     CACHE_SCOPES.GEOGRAPHY,
     CACHE_SCOPES.DISTRICT,
     CACHE_SCOPES.OVERVIEW,
@@ -88,6 +123,7 @@ export const DATASET_INVALIDATION_SCOPES = Object.freeze({
   ],
   sectors: [
     CACHE_SCOPES.TAXONOMY,
+    CACHE_SCOPES.DATA_SOURCES,
     CACHE_SCOPES.SECTOR,
     CACHE_SCOPES.OVERVIEW,
     CACHE_SCOPES.GAPS,
@@ -96,6 +132,7 @@ export const DATASET_INVALIDATION_SCOPES = Object.freeze({
   ],
   trades: [
     CACHE_SCOPES.TAXONOMY,
+    CACHE_SCOPES.DATA_SOURCES,
     CACHE_SCOPES.TRADE,
     CACHE_SCOPES.OVERVIEW,
     CACHE_SCOPES.GAPS,
@@ -129,9 +166,18 @@ export function buildVersionKey(scope) {
   return `${VERSION_KEY_PREFIX}:${scope}`;
 }
 
+export function buildGenerationKey(scope) {
+  return `${GENERATION_KEY_PREFIX}:${scope}`;
+}
+
 export function buildCacheKey({ scope, version = 0, identifier = null, filters = {} }) {
   const safeScope = String(scope).toLowerCase();
-  const safeVersion = Number.isInteger(version) && version >= 0 ? version : 0;
+  const safeVersion =
+    Number.isInteger(version) && version >= 0
+      ? String(version)
+      : typeof version === 'string' && GEN_VER_PATTERN.test(version)
+      ? version
+      : '0';
   const filterHash = hashFilters(filters);
 
   if (identifier) {
@@ -195,10 +241,51 @@ export class RedisCacheService {
   async getNamespaceVersion(scope) {
     const client = await this._getClient();
     if (!client) return null;
+    const verKey = buildVersionKey(scope);
+    const genKey = buildGenerationKey(scope);
     try {
-      const raw = await client.get(buildVersionKey(scope));
-      const parsed = raw ? Number.parseInt(raw, 10) : 0;
-      return Number.isInteger(parsed) && parsed >= 0 ? parsed : 0;
+      const freshGen = crypto.randomBytes(8).toString('hex');
+      if (typeof client.eval === 'function') {
+        const result = await client.eval(GET_OR_INIT_NAMESPACE_LUA, {
+          keys: [verKey, genKey],
+          arguments: [freshGen]
+        });
+        if (Array.isArray(result) && result.length >= 2) {
+          const settledGen = String(result[0] || '');
+          const parsedVer = Number.parseInt(String(result[1]), 10);
+          const safeVer = Number.isInteger(parsedVer) && parsedVer >= 0 ? parsedVer : 1;
+          return /^[a-f0-9]{8,32}$/.test(settledGen) ? `${settledGen}-${safeVer}` : safeVer;
+        }
+      }
+
+      // Fallback only for clients without EVAL support (e.g., minimal mocks)
+      const rawVer = await client.get(verKey);
+      if (rawVer === null || rawVer === undefined) {
+        if (typeof client.set === 'function') {
+          const verWon = await client.set(verKey, '1', { NX: true });
+          if (verWon) {
+            await client.set(genKey, freshGen);
+          } else {
+            await client.set(genKey, freshGen, { NX: true });
+          }
+          const settledGen = (await client.get(genKey)) || freshGen;
+          const settledVer = (await client.get(verKey)) || '1';
+          const parsedVer = Number.parseInt(settledVer, 10);
+          return `${settledGen}-${Number.isInteger(parsedVer) && parsedVer >= 0 ? parsedVer : 1}`;
+        }
+        return 0;
+      }
+
+      const parsedVer = Number.parseInt(rawVer, 10);
+      const safeVer = Number.isInteger(parsedVer) && parsedVer >= 0 ? parsedVer : 0;
+
+      let rawGen = await client.get(genKey);
+      if (!rawGen && typeof client.set === 'function') {
+        await client.set(genKey, freshGen, { NX: true });
+        rawGen = (await client.get(genKey)) || freshGen;
+      }
+
+      return rawGen && /^[a-f0-9]{8,32}$/.test(rawGen) ? `${rawGen}-${safeVer}` : safeVer;
     } catch (error) {
       this.metrics.errors += 1;
       this.log.warn('Failed reading Redis cache namespace version', {

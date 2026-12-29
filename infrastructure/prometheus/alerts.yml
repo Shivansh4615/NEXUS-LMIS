@@ -1,0 +1,56 @@
+groups:
+  - name: nexus_lmis_operations
+    rules:
+      - alert: NexusServiceDown
+        expr: up{job=~"nexus-api-gateway|nexus-intelligence-service"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "NEXUS service target unavailable ({{ $labels.job }})"
+          description: "Prometheus cannot scrape {{ $labels.job }} ({{ $labels.instance }}) for more than 1 minute."
+
+      - alert: NexusHighHttp5xxRate
+        expr: (sum by (service) (rate(nexus_http_requests_total{status_class="5xx"}[5m])) / clamp_min(sum by (service) (rate(nexus_http_requests_total[5m])), 0.001)) > 0.05 and sum by (service) (rate(nexus_http_requests_total[5m])) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Elevated HTTP 5xx error rate on {{ $labels.service }}"
+          description: "Service {{ $labels.service }} exceeded 5% 5xx responses over 5m with active traffic."
+
+      - alert: NexusHighRequestLatencyP95
+        expr: histogram_quantile(0.95, sum by (le, service) (rate(nexus_http_request_duration_seconds_bucket[5m]))) > 1.5 and sum by (service) (rate(nexus_http_requests_total[5m])) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High P95 request latency on {{ $labels.service }}"
+          description: "P95 HTTP latency on {{ $labels.service }} exceeded 1.5s for 5 minutes."
+
+      - alert: NexusIngestionFailures
+        expr: increase(nexus_ingestion_events_failed_total[10m]) >= 3
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Repeated Kafka ingestion failures"
+          description: "At least 3 ingestion failures occurred in the last 10 minutes."
+
+      - alert: NexusDlqActivityIncreasing
+        expr: increase(nexus_ingestion_dlq_events_total[15m]) >= 1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Dead-letter queue activity detected"
+          description: "One or more ingestion events were routed to the DLQ within the last 15 minutes."
+
+      - alert: NexusPendingCacheInvalidationBacklog
+        expr: nexus_ingestion_pending_cache_invalidations > 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Persistent Redis cache invalidation backlog"
+          description: "More than 5 completed ingestion events have been pending cache invalidation for over 5 minutes."

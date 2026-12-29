@@ -3,12 +3,13 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Lock, ShieldCheck } from 'lucide-react';
 import { BrandLogo } from '../components/ui/BrandLogo.jsx';
 import { Button } from '../components/ui/Button.jsx';
+import { GoogleSignInButton } from '../components/ui/GoogleSignInButton.jsx';
 import { Input } from '../components/ui/Primitives.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { normalizeApiError } from '../utils/errors.js';
 
 export function LoginPage() {
-  const { login, isAuthenticated } = useAuth();
+  const { login, loginWithGoogle, isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const destination = location.state?.from || '/';
@@ -142,15 +143,33 @@ export function LoginPage() {
               </Button>
             </form>
 
-            <div className="mt-5 pt-4 border-t border-nexus-border space-y-2.5 text-center">
-              <p className="text-xs text-nexus-muted">
+            <div className="mt-5 pt-4 border-t border-nexus-border space-y-3">
+              <div className="relative text-center">
+                <span className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                  Or continue with Google
+                </span>
+              </div>
+              <GoogleSignInButton
+                text="signin_with"
+                disabled={submitting}
+                onCredential={async (idToken) => {
+                  setServerError('');
+                  setSubmitting(true);
+                  try {
+                    await loginWithGoogle(idToken);
+                    navigate(destination, { replace: true });
+                  } catch (err) {
+                    setServerError(normalizeApiError(err).message);
+                  } finally {
+                    setSubmitting(false);
+                  }
+                }}
+              />
+              <p className="text-xs text-nexus-muted text-center">
                 Don&apos;t have an account?{' '}
                 <Link to="/register" className="font-medium text-nexus-primary hover:underline">
                   Create analyst account
                 </Link>
-              </p>
-              <p className="text-[11px] text-slate-500 bg-slate-50 border border-nexus-border rounded-md px-3 py-2">
-                Google Sign-In UI integration is scheduled for Day 11 (backend OAuth verification endpoint is active).
               </p>
             </div>
           </div>
