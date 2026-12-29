@@ -38,6 +38,7 @@ function createFakeRedis({ failAll = false } = {}) {
     },
     async set(key, value, opts = {}) {
       if (failAll) throw new Error('Redis down');
+      if (opts.NX && store.has(key)) return null;
       store.set(key, value);
       if (opts.EX) ttls.set(key, opts.EX);
       return 'OK';
@@ -125,13 +126,14 @@ describe('Day 8 Redis Client Helpers & Cache Service', () => {
     assert.equal(corrupt.hit, false);
     assert.equal(fakeRedis.store.has('bad-key'), false);
 
-    // Version bump invalidation without KEYS * (missing key initializes monotonic epoch; INCR advances it strictly)
-    const initialVer = await cache.getNamespaceVersion(CACHE_SCOPES.OVERVIEW);
-    assert.ok(initialVer > 0);
+    // Version bump invalidation without KEYS * (missing key initializes generation+ver=1; INCR advances ver)
+    const initialToken = await cache.getNamespaceVersion(CACHE_SCOPES.OVERVIEW);
+    assert.match(String(initialToken), /^[a-f0-9]{16}-1$/);
     const inv = await cache.invalidateByDataset('job_demand');
     assert.equal(inv.invalidated, true);
-    assert.equal(inv.versions.overview, initialVer + 1);
-    assert.equal(await cache.getNamespaceVersion(CACHE_SCOPES.OVERVIEW), initialVer + 1);
+    assert.equal(inv.versions.overview, 2);
+    const bumpedToken = await cache.getNamespaceVersion(CACHE_SCOPES.OVERVIEW);
+    assert.equal(bumpedToken, `${initialToken.split('-')[0]}-2`);
 
     await cache.del(key);
     assert.equal(await cache.ttl(key), -2);

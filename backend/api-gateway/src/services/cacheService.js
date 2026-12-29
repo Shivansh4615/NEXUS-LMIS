@@ -5,6 +5,8 @@ import { connectRedis } from '../config/redis.js';
 
 export const CACHE_KEY_PREFIX = 'nexus:v1';
 export const VERSION_KEY_PREFIX = 'nexus:ver';
+export const GENERATION_KEY_PREFIX = 'nexus:gen';
+const GEN_VER_PATTERN = /^[a-f0-9]{8,32}-\d+$/;
 
 export const CACHE_SCOPES = Object.freeze({
   OVERVIEW: 'overview',
@@ -138,9 +140,18 @@ export function buildVersionKey(scope) {
   return `${VERSION_KEY_PREFIX}:${scope}`;
 }
 
+export function buildGenerationKey(scope) {
+  return `${GENERATION_KEY_PREFIX}:${scope}`;
+}
+
 export function buildCacheKey({ scope, version = 0, identifier = null, filters = {} }) {
   const safeScope = String(scope).toLowerCase();
-  const safeVersion = Number.isInteger(version) && version >= 0 ? version : 0;
+  const safeVersion =
+    Number.isInteger(version) && version >= 0
+      ? String(version)
+      : typeof version === 'string' && GEN_VER_PATTERN.test(version)
+      ? version
+      : '0';
   const filterHash = hashFilters(filters);
 
   if (identifier) {
@@ -205,22 +216,39 @@ export class RedisCacheService {
     const client = await this._getClient();
     if (!client) return null;
     const verKey = buildVersionKey(scope);
+    const genKey = buildGenerationKey(scope);
     try {
-      const raw = await client.get(verKey);
-      if (raw === null || raw === undefined) {
-        // Guard against explicit version-key loss: initialize a monotonic epoch version
-        // strictly above prior 0/1/2 counters so stale TTL-bounded entries cannot resurrect.
+      const rawVer = await client.get(verKey);
+      if (rawVer === null || rawVer === undefined) {
+        // Explicit version-key loss: mint a collision-resistant 64-bit random generation ID
+        // (immune to repeated key loss and clock rollbacks) paired with atomic ver=1.
         if (typeof client.set === 'function') {
-          const epochVersion = String(Date.now());
-          await client.set(verKey, epochVersion, { NX: true });
-          const settled = await client.get(verKey);
-          const settledParsed = settled ? Number.parseInt(settled, 10) : Number.parseInt(epochVersion, 10);
-          return Number.isInteger(settledParsed) && settledParsed >= 0 ? settledParsed : 0;
+          const freshGen = crypto.randomBytes(8).toString('hex');
+          const verWon = await client.set(verKey, '1', { NX: true });
+          if (verWon) {
+            await client.set(genKey, freshGen);
+          } else {
+            await client.set(genKey, freshGen, { NX: true });
+          }
+          const settledGen = (await client.get(genKey)) || freshGen;
+          const settledVer = (await client.get(verKey)) || '1';
+          const parsedVer = Number.parseInt(settledVer, 10);
+          return `${settledGen}-${Number.isInteger(parsedVer) && parsedVer >= 0 ? parsedVer : 1}`;
         }
         return 0;
       }
-      const parsed = Number.parseInt(raw, 10);
-      return Number.isInteger(parsed) && parsed >= 0 ? parsed : 0;
+
+      const parsedVer = Number.parseInt(rawVer, 10);
+      const safeVer = Number.isInteger(parsedVer) && parsedVer >= 0 ? parsedVer : 0;
+
+      let rawGen = await client.get(genKey);
+      if (!rawGen && typeof client.set === 'function') {
+        const freshGen = crypto.randomBytes(8).toString('hex');
+        await client.set(genKey, freshGen, { NX: true });
+        rawGen = (await client.get(genKey)) || freshGen;
+      }
+
+      return rawGen && /^[a-f0-9]{8,32}$/.test(rawGen) ? `${rawGen}-${safeVer}` : safeVer;
     } catch (error) {
       this.metrics.errors += 1;
       this.log.warn('Failed reading Redis cache namespace version', {
