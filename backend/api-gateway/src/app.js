@@ -24,9 +24,7 @@ export function createApp(options = {}) {
   app.use(metrics.middleware);
   app.use(requestLogger);
 
-  // Internal scrape endpoint (never proxied publicly by Nginx)
-  app.get('/metrics', metrics.handler);
-
+  // Prometheus /metrics is served on a separate internal-only port (server.js :9101), never on the public API port.
   app.use('/api', createApiRouter(options.auth));
 
   app.use(notFoundHandler);

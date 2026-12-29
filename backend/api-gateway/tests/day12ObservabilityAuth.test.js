@@ -39,15 +39,28 @@ describe('Day 12 Prometheus Metrics & Label Safety (API Gateway)', () => {
 
     await request(app).get('/api/health');
     await request(app).get('/api/analytics/districts/PB-LDH?email=secret@example.com');
-    const metricsRes = await request(app).get('/metrics');
 
-    assert.equal(metricsRes.status, 200);
-    assert.match(metricsRes.headers['content-type'], /text\/plain/);
-    assert.match(metricsRes.text, /nexus_http_requests_total/);
-    assert.match(metricsRes.text, /nexus_http_request_duration_seconds_bucket/);
-    assert.match(metricsRes.text, /nexus_gateway_process_resident_memory_bytes/);
-    assert.equal(metricsRes.text.includes('secret@example.com'), false);
-    assert.equal(metricsRes.text.includes('PB-LDH'), false);
+    // Public API port MUST NOT expose /metrics
+    const publicMetricsRes = await request(app).get('/metrics');
+    assert.equal(publicMetricsRes.status, 404);
+
+    // Internal metrics handler emits bounded low-cardinality Prometheus metrics with zero PII
+    const headers = {};
+    let metricsBody = '';
+    await metrics.handler(
+      {},
+      {
+        set: (k, v) => { headers[k.toLowerCase()] = v; },
+        status: () => ({ send: (body) => { metricsBody = body; } })
+      }
+    );
+
+    assert.match(headers['content-type'], /text\/plain/);
+    assert.match(metricsBody, /nexus_http_requests_total/);
+    assert.match(metricsBody, /nexus_http_request_duration_seconds_bucket/);
+    assert.match(metricsBody, /nexus_gateway_process_resident_memory_bytes/);
+    assert.equal(metricsBody.includes('secret@example.com'), false);
+    assert.equal(metricsBody.includes('PB-LDH'), false);
     assert.equal(
       normalizeRouteLabel({ baseUrl: '/api/analytics', route: { path: '/districts/:districtId' } }),
       '/api/analytics/districts/:districtId'

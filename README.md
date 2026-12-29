@@ -210,7 +210,18 @@ Full API contracts and planned domain routes are tracked in [docs/api-documentat
 
 The project follows the compressed 12-day roadmap (**Days 1–11 merged to `develop`**, **Day 12 release candidate `v1.0.0` prep**: Prometheus/Grafana observability, persistent Kafka ingestion worker, lease fencing, completion-event & cache-invalidation recovery, cookie-level logout race fix, non-root backend containers, `.env.production.example`, CI `promtool`/Compose matrix, runbook, and demo guide; tag/release pending final approval). See [docs/development-roadmap.md](docs/development-roadmap.md), [docs/frontend-architecture.md](docs/frontend-architecture.md), [docs/google-oauth-setup.md](docs/google-oauth-setup.md), [docs/observability-and-runbook.md](docs/observability-and-runbook.md), and [docs/demonstration-guide.md](docs/demonstration-guide.md).
 
-## 11. Contribution Guidelines
+## 11. Application Screenshots
+
+Captured from the live local Docker Compose stack (`docs/screenshots/`):
+
+- **Auth & Overview:** [login.png](docs/screenshots/login.png) · [overview.png](docs/screenshots/overview.png) · [mobile-dashboard.png](docs/screenshots/mobile-dashboard.png)
+- **Analytics & Forecasting:** [demand.png](docs/screenshots/demand.png) · [supply.png](docs/screenshots/supply.png) · [forecasting.png](docs/screenshots/forecasting.png) · [skill-gaps.png](docs/screenshots/skill-gaps.png)
+- **Geography & Decision Support:** [geography.png](docs/screenshots/geography.png) · [alerts.png](docs/screenshots/alerts.png) · [recommendations.png](docs/screenshots/recommendations.png) · [data-sources.png](docs/screenshots/data-sources.png) · [settings.png](docs/screenshots/settings.png)
+- **Observability:** [prometheus-targets.png](docs/screenshots/prometheus-targets.png) · [grafana-operations.png](docs/screenshots/grafana-operations.png)
+
+*(Notes: All figures reflect the synthetic 12-district pilot dataset; `settings.png` shows a temporary QA account removed after capture. Chrome Windows DPI `fullPage` screenshots clip the far-right margin on desktop captures; `grafana-operations.png` was captured while Grafana panel widgets were still painting.)*
+
+## 12. Contribution Guidelines
 
 1. Never commit directly to `main`. Branch from `develop` using `feature/day-XX-<topic>`.
 2. Keep pull requests focused, link them to GitHub issues (`Closes #<id>`), and run all unit/build tests before requesting review.
