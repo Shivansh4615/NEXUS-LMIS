@@ -174,7 +174,7 @@ describe('Day 12 Server-Side Refresh-Cookie & Logout Ordering Races', () => {
 });
 
 describe('v1.0.0 Redis Version-Key Loss Recovery', () => {
-  it('initializes a monotonic epoch version on explicit DEL instead of resetting to 0 and resurrecting stale cache', async () => {
+  it('mints a fresh collision-resistant generation namespace on repeated key loss or clock rollback', async () => {
     const store = new Map();
     const fakeRedis = {
       get: async (k) => (store.has(k) ? store.get(k) : null),
@@ -197,25 +197,48 @@ describe('v1.0.0 Redis Version-Key Loss Recovery', () => {
       log: { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
     });
 
-    // Seed stale entry at legacy version 0
-    store.set('nexus:ver:overview', '0');
+    // Seed entry under initial generation
     const first = await cache.getOrCompute({
       scope: CACHE_SCOPES.OVERVIEW,
       compute: async () => ({ total: 100 })
     });
     assert.equal(first.cacheStatus, 'MISS');
-    assert.equal(first.data.total, 100);
+    const gen1 = store.get('nexus:gen:overview');
+    assert.match(gen1, /^[a-f0-9]{16}$/);
 
-    // Explicitly lose the version key while stale v0 entry stays in Redis
+    // Explicit loss #1: must mint a NEW generation and MISS (never resurrect prior cached entry)
     await fakeRedis.del(buildVersionKey(CACHE_SCOPES.OVERVIEW));
-
-    // Must NOT read stale v0 value — must initialize monotonic epoch version and MISS
-    const afterLoss = await cache.getOrCompute({
+    const afterLoss1 = await cache.getOrCompute({
       scope: CACHE_SCOPES.OVERVIEW,
       compute: async () => ({ total: 200 })
     });
-    assert.equal(afterLoss.cacheStatus, 'MISS');
-    assert.equal(afterLoss.data.total, 200);
-    assert.ok(Number(store.get('nexus:ver:overview')) > 1000000000000);
+    assert.equal(afterLoss1.cacheStatus, 'MISS');
+    assert.equal(afterLoss1.data.total, 200);
+    const gen2 = store.get('nexus:gen:overview');
+    assert.match(gen2, /^[a-f0-9]{16}$/);
+    assert.notEqual(gen2, gen1);
+
+    // Explicit loss #2 immediately in same millisecond: must mint a THIRD distinct generation
+    await fakeRedis.del(buildVersionKey(CACHE_SCOPES.OVERVIEW));
+    const afterLoss2 = await cache.getOrCompute({
+      scope: CACHE_SCOPES.OVERVIEW,
+      compute: async () => ({ total: 300 })
+    });
+    assert.equal(afterLoss2.cacheStatus, 'MISS');
+    assert.equal(afterLoss2.data.total, 300);
+    const gen3 = store.get('nexus:gen:overview');
+    assert.notEqual(gen3, gen2);
+    assert.notEqual(gen3, gen1);
+
+    // Normal atomic INCR invalidation stays inside same generation and causes immediate MISS
+    await cache.invalidateByDataset('job_demand');
+    const afterIncr = await cache.getOrCompute({
+      scope: CACHE_SCOPES.OVERVIEW,
+      compute: async () => ({ total: 400 })
+    });
+    assert.equal(afterIncr.cacheStatus, 'MISS');
+    assert.equal(afterIncr.data.total, 400);
+    assert.equal(store.get('nexus:gen:overview'), gen3);
+    assert.equal(store.get('nexus:ver:overview'), '2');
   });
 });

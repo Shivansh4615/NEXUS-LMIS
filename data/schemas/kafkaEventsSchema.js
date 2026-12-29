@@ -139,7 +139,11 @@ export const IngestionDlqEventSchema = z
     failureCode: z.string().trim().min(1).max(100),
     attemptCount: z.number().int().nonnegative(),
     failedAt: ISODateStringSchema,
-    originalEvent: z.record(z.unknown())
+    originalEvent: z
+      .record(z.unknown())
+      .refine((obj) => Object.keys(obj).length <= 50, {
+        message: 'originalEvent exceeds maximum key count (50)'
+      })
   })
   .strict();
 
