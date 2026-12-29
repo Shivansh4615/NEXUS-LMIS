@@ -77,9 +77,23 @@ export class InMemoryEventProcessingRepository {
     return { outcome: 'claimed', record: { ...updated } };
   }
 
-  async markCompleted({ eventId, resultSummary = null, cacheInvalidationPending = true, now = new Date() }) {
+  async markCompleted({
+    eventId,
+    expectedAttempt = null,
+    resultSummary = null,
+    cacheInvalidationPending = true,
+    completionPublishPending = false,
+    completionEventPayload = null,
+    now = new Date()
+  }) {
     const existing = this.events.get(eventId);
     if (!existing) return null;
+    if (
+      expectedAttempt !== null &&
+      (existing.status !== 'processing' || existing.attemptCount !== expectedAttempt)
+    ) {
+      return null;
+    }
     const completedAt = now instanceof Date ? now : new Date(now);
     const updated = {
       ...existing,
@@ -90,10 +104,31 @@ export class InMemoryEventProcessingRepository {
       lastErrorMessage: null,
       cacheInvalidationPending: Boolean(cacheInvalidationPending),
       cacheInvalidatedAt: null,
+      completionPublishPending: Boolean(completionPublishPending),
+      completionPublishedAt: null,
+      completionEventPayload: completionEventPayload || null,
       resultSummary
     };
     this.events.set(eventId, updated);
     return { ...updated };
+  }
+
+  async markCompletionPublished({ eventId, now = new Date() }) {
+    const existing = this.events.get(eventId);
+    if (!existing) return null;
+    const updated = {
+      ...existing,
+      completionPublishPending: false,
+      completionPublishedAt: now instanceof Date ? now : new Date(now)
+    };
+    this.events.set(eventId, updated);
+    return { ...updated };
+  }
+
+  async findPendingCompletionPublications({ limit = 100 } = {}) {
+    return Array.from(this.events.values())
+      .filter((r) => r.status === 'completed' && r.completionPublishPending === true)
+      .slice(0, limit);
   }
 
   async markCacheInvalidated({ eventId, now = new Date() }) {
@@ -114,9 +149,15 @@ export class InMemoryEventProcessingRepository {
       .slice(0, limit);
   }
 
-  async markRetryableFailure({ eventId, errorCode, errorMessage, now = new Date() }) {
+  async markRetryableFailure({ eventId, expectedAttempt = null, errorCode, errorMessage, now = new Date() }) {
     const existing = this.events.get(eventId);
     if (!existing) return null;
+    if (
+      expectedAttempt !== null &&
+      (existing.status !== 'processing' || existing.attemptCount !== expectedAttempt)
+    ) {
+      return null;
+    }
     const failedAt = now instanceof Date ? now : new Date(now);
     const updated = {
       ...existing,
@@ -300,11 +341,23 @@ export class MongoEventProcessingRepository {
     return { outcome: 'in_progress', record: existing };
   }
 
-  async markCompleted({ eventId, resultSummary = null, cacheInvalidationPending = true, now = new Date() }) {
+  async markCompleted({
+    eventId,
+    expectedAttempt = null,
+    resultSummary = null,
+    cacheInvalidationPending = true,
+    completionPublishPending = false,
+    completionEventPayload = null,
+    now = new Date()
+  }) {
     const completedAt = now instanceof Date ? now : new Date(now);
+    const filter =
+      expectedAttempt !== null
+        ? { eventId, status: 'processing', attemptCount: expectedAttempt }
+        : { eventId };
     try {
       return await this._collection().findOneAndUpdate(
-        { eventId },
+        filter,
         {
           $set: {
             status: 'completed',
@@ -314,6 +367,9 @@ export class MongoEventProcessingRepository {
             lastErrorMessage: null,
             cacheInvalidationPending: Boolean(cacheInvalidationPending),
             cacheInvalidatedAt: null,
+            completionPublishPending: Boolean(completionPublishPending),
+            completionPublishedAt: null,
+            completionEventPayload: completionEventPayload || null,
             resultSummary
           }
         },
@@ -321,6 +377,46 @@ export class MongoEventProcessingRepository {
       );
     } catch (error) {
       throw new DatabaseOperationError('markCompleted', this.collectionName, error.message, error);
+    }
+  }
+
+  async markCompletionPublished({ eventId, now = new Date() }) {
+    const publishedAt = now instanceof Date ? now : new Date(now);
+    try {
+      return await this._collection().findOneAndUpdate(
+        { eventId },
+        {
+          $set: {
+            completionPublishPending: false,
+            completionPublishedAt: publishedAt
+          }
+        },
+        { returnDocument: 'after' }
+      );
+    } catch (error) {
+      throw new DatabaseOperationError(
+        'markCompletionPublished',
+        this.collectionName,
+        error.message,
+        error
+      );
+    }
+  }
+
+  async findPendingCompletionPublications({ limit = 100 } = {}) {
+    try {
+      return await this._collection()
+        .find({ status: 'completed', completionPublishPending: true })
+        .sort({ completedAt: 1 })
+        .limit(limit)
+        .toArray();
+    } catch (error) {
+      throw new DatabaseOperationError(
+        'findPendingCompletionPublications',
+        this.collectionName,
+        error.message,
+        error
+      );
     }
   }
 
@@ -364,11 +460,15 @@ export class MongoEventProcessingRepository {
     }
   }
 
-  async markRetryableFailure({ eventId, errorCode, errorMessage, now = new Date() }) {
+  async markRetryableFailure({ eventId, expectedAttempt = null, errorCode, errorMessage, now = new Date() }) {
     const failedAt = now instanceof Date ? now : new Date(now);
+    const filter =
+      expectedAttempt !== null
+        ? { eventId, status: 'processing', attemptCount: expectedAttempt }
+        : { eventId };
     try {
       return await this._collection().findOneAndUpdate(
-        { eventId },
+        filter,
         {
           $set: {
             status: 'failed',

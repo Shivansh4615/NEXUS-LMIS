@@ -2,6 +2,7 @@ import rateLimit from 'express-rate-limit';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { connectRedis } from '../config/redis.js';
+import { gatewayMetrics } from '../observability/metrics.js';
 
 /**
  * Atomic Redis Lua fixed-window counter:
@@ -109,6 +110,7 @@ export function createDistributedRateLimiter({
     res.set('X-RateLimit-Store', backend);
 
     if (count > max) {
+      gatewayMetrics.recordRateLimitRejection({ policy: policyName, store: backend });
       res.set('Retry-After', String(resetSeconds));
       return res.status(429).json({
         status: 'error',

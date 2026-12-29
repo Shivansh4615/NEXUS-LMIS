@@ -55,7 +55,9 @@ export class KafkaIngestionConsumer {
     sleepFn,
     randomFn,
     metrics,
+    promMetrics = null,
     cacheInvalidator = null,
+    recoveryIntervalMs = 15000,
     log = logger
   }) {
     if (!ingestionRepository) {
@@ -73,7 +75,11 @@ export class KafkaIngestionConsumer {
         allowAutoTopicCreation: false
       });
     this.metrics = metrics || new IngestionMetricsTracker();
+    this.promMetrics = promMetrics;
     this.cacheInvalidator = cacheInvalidator;
+    this.recoveryIntervalMs = recoveryIntervalMs;
+    this._recoveryTimer = null;
+    this._recoveryInFlight = false;
     this.producerService =
       producerService ||
       new KafkaProducerService({
@@ -105,12 +111,15 @@ export class KafkaIngestionConsumer {
     await this.producerService.connect();
     await this.consumer.connect();
     await this.flushPendingCacheInvalidations().catch(() => {});
+    await this.flushPendingCompletionPublications().catch(() => {});
+    this.startRecoveryLoop();
     await this.consumer.subscribe({
       topic: KAFKA_TOPICS.REQUESTED,
       fromBeginning: false
     });
 
     this.running = true;
+    this.promMetrics?.setWorkerUp(true);
     this.log.info('Kafka ingestion consumer started', {
       topic: KAFKA_TOPICS.REQUESTED,
       consumerGroup: this.consumerGroup
@@ -132,6 +141,8 @@ export class KafkaIngestionConsumer {
     if (!this.running && !this.shuttingDown) return;
     this.shuttingDown = true;
     this.running = false;
+    this.promMetrics?.setWorkerUp(false);
+    this.stopRecoveryLoop();
     await this.consumer.stop?.().catch(() => {});
     await this.consumer.disconnect().catch((err) => {
       this.log.warn('Kafka consumer disconnect warning', { reason: err.message });
@@ -164,9 +175,130 @@ export class KafkaIngestionConsumer {
           });
         });
       }
+    } else {
+      this.promMetrics?.recordCacheInvalidationFailure();
     }
 
     return res;
+  }
+
+  /**
+   * Builds a deterministic completion event ID from sourceEventId so replays
+   * stay idempotent downstream under at-least-once Kafka delivery.
+   */
+  _buildDeterministicCompletionEventId(sourceEventId) {
+    const hash = crypto
+      .createHash('sha256')
+      .update(`nexus-completed:${sourceEventId}`)
+      .digest('hex')
+      .slice(0, 32);
+    return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-a${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
+  }
+
+  async _attemptCompletionPublish({ eventId, ingestionId, payload }) {
+    if (!payload) {
+      return { published: false, reason: 'missing_payload' };
+    }
+    try {
+      await this.producerService.publishEvent({
+        topic: KAFKA_TOPICS.COMPLETED,
+        key: ingestionId,
+        event: payload
+      });
+      if (typeof this.eventRepository.markCompletionPublished === 'function') {
+        await this.eventRepository.markCompletionPublished({ eventId }).catch((err) => {
+          this.log.warn('Failed clearing completionPublishPending marker', {
+            eventId,
+            reason: err.message
+          });
+        });
+      }
+      return { published: true };
+    } catch (err) {
+      this.promMetrics?.recordFailed('publish_completed');
+      this.log.warn('Deferred Kafka completion event publication for recovery', {
+        eventId,
+        ingestionId,
+        reason: err.message
+      });
+      return { published: false, reason: err.message };
+    }
+  }
+
+  async flushPendingCompletionPublications({ limit = 50 } = {}) {
+    if (typeof this.eventRepository.findPendingCompletionPublications !== 'function') {
+      return { checked: 0, flushed: 0, remaining: 0 };
+    }
+
+    const pending = await this.eventRepository.findPendingCompletionPublications({ limit });
+    let flushed = 0;
+    let remaining = 0;
+
+    for (const record of pending) {
+      const res = await this._attemptCompletionPublish({
+        eventId: record.eventId,
+        ingestionId: record.ingestionId,
+        payload: record.completionEventPayload
+      });
+      if (res.published) flushed += 1;
+      else remaining += 1;
+    }
+
+    if (pending.length > 0) {
+      this.log.info('Processed pending Kafka completion publications', {
+        checked: pending.length,
+        flushed,
+        remaining
+      });
+    }
+
+    return { checked: pending.length, flushed, remaining };
+  }
+
+  /**
+   * Bounded, non-overlapping periodic recovery sweep for pending Redis cache invalidations
+   * and deferred Kafka completion-event publications.
+   */
+  async runRecoverySweep({ limit = 50 } = {}) {
+    if (this._recoveryInFlight) {
+      return { skipped: true };
+    }
+    this._recoveryInFlight = true;
+    try {
+      const cacheRes = await this.flushPendingCacheInvalidations({ limit }).catch(() => ({
+        checked: 0,
+        flushed: 0,
+        remaining: 0
+      }));
+      const pubRes = await this.flushPendingCompletionPublications({ limit }).catch(() => ({
+        checked: 0,
+        flushed: 0,
+        remaining: 0
+      }));
+      this.promMetrics?.setPendingCounts({
+        cacheInvalidations: cacheRes.remaining,
+        completionPublications: pubRes.remaining
+      });
+      return { skipped: false, cache: cacheRes, completion: pubRes };
+    } finally {
+      this._recoveryInFlight = false;
+    }
+  }
+
+  startRecoveryLoop() {
+    if (this._recoveryTimer || !this.recoveryIntervalMs || this.recoveryIntervalMs <= 0) return;
+    this._recoveryTimer = setInterval(() => {
+      if (this.shuttingDown) return;
+      this.runRecoverySweep().catch(() => {});
+    }, this.recoveryIntervalMs);
+    this._recoveryTimer.unref?.();
+  }
+
+  stopRecoveryLoop() {
+    if (this._recoveryTimer) {
+      clearInterval(this._recoveryTimer);
+      this._recoveryTimer = null;
+    }
   }
 
   /**
@@ -245,6 +377,9 @@ export class KafkaIngestionConsumer {
           : `MALFORMED-${topic}-${partition}-${offset}`;
 
       this.metrics.recordFailure();
+      this.promMetrics?.recordFailed('validation');
+      this.promMetrics?.recordDlq();
+      this.promMetrics?.recordProcessed('dlq');
 
       await this._publishStatusEvent(
         KAFKA_TOPICS.FAILED,
@@ -326,13 +461,23 @@ export class KafkaIngestionConsumer {
             leaseMs: this.processingLeaseMs
           });
 
+          const claimedAttempt = claim.record?.attemptCount;
+
           if (claim.outcome === 'already_completed') {
             this.metrics.recordDuplicateSkipped();
+            this.promMetrics?.recordProcessed('duplicate_skipped');
             if (claim.record?.cacheInvalidationPending === true) {
               await this._attemptCacheInvalidation({
                 datasetType: validatedEvent.datasetType,
                 eventId: validatedEvent.eventId,
                 ingestionId: validatedEvent.ingestionId
+              });
+            }
+            if (claim.record?.completionPublishPending === true) {
+              await this._attemptCompletionPublish({
+                eventId: validatedEvent.eventId,
+                ingestionId: validatedEvent.ingestionId,
+                payload: claim.record.completionEventPayload
               });
             }
             this.log.info('Skipped already-completed Kafka ingestion event (idempotent)', traceMeta);
@@ -341,6 +486,7 @@ export class KafkaIngestionConsumer {
 
           if (claim.outcome === 'already_dlq') {
             this.metrics.recordDuplicateSkipped();
+            this.promMetrics?.recordProcessed('already_dlq');
             this.log.info('Skipped previously dead-lettered Kafka ingestion event', traceMeta);
             return { alreadyDlq: true, record: claim.record };
           }
@@ -399,11 +545,45 @@ export class KafkaIngestionConsumer {
             duplicatesSkipped: ingestionResult.ingestionJob.duplicatesSkipped
           };
 
-          await this.eventRepository.markCompleted({
+          const completionEventPayload = {
+            eventId: this._buildDeterministicCompletionEventId(validatedEvent.eventId),
+            eventType: KAFKA_EVENT_TYPES.COMPLETED,
+            eventVersion: SUPPORTED_KAFKA_EVENT_VERSION,
+            eventTimestamp: new Date().toISOString(),
+            sourceEventId: validatedEvent.eventId,
+            ingestionId: validatedEvent.ingestionId,
+            datasetType: validatedEvent.datasetType,
+            processingStatus:
+              ingestionResult.status === 'completed_with_errors'
+                ? 'completed_with_errors'
+                : 'completed',
+            recordsProcessed: ingestionResult.ingestionJob.recordsProcessed,
+            recordsAccepted: ingestionResult.ingestionJob.recordsAccepted,
+            recordsRejected: ingestionResult.ingestionJob.recordsRejected,
+            duplicatesSkipped: ingestionResult.ingestionJob.duplicatesSkipped,
+            isSynthetic: validatedEvent.isSynthetic,
+            correlationId: validatedEvent.correlationId,
+            durationMs
+          };
+
+          // Lease-fenced completion transition prevents expired workers from overwriting newer attempts
+          const completedRecord = await this.eventRepository.markCompleted({
             eventId: validatedEvent.eventId,
+            expectedAttempt: claimedAttempt,
             resultSummary,
-            cacheInvalidationPending: Boolean(this.cacheInvalidator?.invalidateForDataset)
+            cacheInvalidationPending: Boolean(this.cacheInvalidator?.invalidateForDataset),
+            completionPublishPending: true,
+            completionEventPayload
           });
+
+          if (!completedRecord) {
+            this.promMetrics?.recordProcessed('fenced');
+            this.log.warn('Skipped completion write because processing lease was reclaimed by another attempt', {
+              ...traceMeta,
+              claimedAttempt
+            });
+            return { duplicateSkipped: true, leaseFenced: true };
+          }
 
           // Invalidate Redis analytics cache namespaces strictly after MongoDB persistence succeeds
           if (this.cacheInvalidator?.invalidateForDataset) {
@@ -414,33 +594,15 @@ export class KafkaIngestionConsumer {
             });
           }
 
-          // Publish authoritative completion event once MongoDB writes + event state succeed
-          await this.producerService.publishEvent({
-            topic: KAFKA_TOPICS.COMPLETED,
-            key: validatedEvent.ingestionId,
-            event: {
-              eventId: crypto.randomUUID(),
-              eventType: KAFKA_EVENT_TYPES.COMPLETED,
-              eventVersion: SUPPORTED_KAFKA_EVENT_VERSION,
-              eventTimestamp: new Date().toISOString(),
-              sourceEventId: validatedEvent.eventId,
-              ingestionId: validatedEvent.ingestionId,
-              datasetType: validatedEvent.datasetType,
-              processingStatus:
-                ingestionResult.status === 'completed_with_errors'
-                  ? 'completed_with_errors'
-                  : 'completed',
-              recordsProcessed: ingestionResult.ingestionJob.recordsProcessed,
-              recordsAccepted: ingestionResult.ingestionJob.recordsAccepted,
-              recordsRejected: ingestionResult.ingestionJob.recordsRejected,
-              duplicatesSkipped: ingestionResult.ingestionJob.duplicatesSkipped,
-              isSynthetic: validatedEvent.isSynthetic,
-              correlationId: validatedEvent.correlationId,
-              durationMs
-            }
+          // Publish authoritative completion event; durable pending marker recovers failures later
+          await this._attemptCompletionPublish({
+            eventId: validatedEvent.eventId,
+            ingestionId: validatedEvent.ingestionId,
+            payload: completionEventPayload
           });
 
           this.metrics.recordSuccess(durationMs);
+          this.promMetrics?.recordCompleted(validatedEvent.datasetType, durationMs);
           this.log.info('Completed Kafka CSV ingestion event', {
             ...traceMeta,
             attempt,
@@ -458,6 +620,7 @@ export class KafkaIngestionConsumer {
           randomFn: this.randomFn,
           onRetry: async ({ attempt, delayMs, classified }) => {
             this.metrics.recordRetry();
+            this.promMetrics?.recordRetry();
             if (classified.code !== 'EVENT_IN_PROGRESS') {
               await this.eventRepository.markRetryableFailure({
                 eventId: validatedEvent.eventId,
@@ -489,6 +652,9 @@ export class KafkaIngestionConsumer {
       const classified = classifyProcessingError(error);
       const attemptCount = error.attemptCount || 1;
       this.metrics.recordFailure();
+      this.promMetrics?.recordFailed('processing');
+      this.promMetrics?.recordDlq();
+      this.promMetrics?.recordProcessed('dlq');
 
       await this._publishStatusEvent(
         KAFKA_TOPICS.FAILED,

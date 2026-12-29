@@ -1,4 +1,5 @@
 import { env } from '../config/env.js';
+import { gatewayMetrics } from '../observability/metrics.js';
 import { AppError } from '../utils/AppError.js';
 
 function parseCookies(cookieHeader) {
@@ -75,8 +76,10 @@ export function createAuthController(authService, cookieConfig = env.authCookie)
           metadata: getRequestMetadata(req)
         });
         attachRefreshCookie(res, result.refreshToken, result.refreshExpiresAt, cookieConfig);
+        gatewayMetrics.recordAuthEvent({ provider: 'local', action: 'register', outcome: 'success' });
         return res.status(201).json(toSafeClientSessionPayload(result));
       } catch (err) {
+        gatewayMetrics.recordAuthEvent({ provider: 'local', action: 'register', outcome: 'failure' });
         return next(err);
       }
     },
@@ -89,8 +92,10 @@ export function createAuthController(authService, cookieConfig = env.authCookie)
           metadata: getRequestMetadata(req)
         });
         attachRefreshCookie(res, result.refreshToken, result.refreshExpiresAt, cookieConfig);
+        gatewayMetrics.recordAuthEvent({ provider: 'local', action: 'login', outcome: 'success' });
         return res.status(200).json(toSafeClientSessionPayload(result));
       } catch (err) {
+        gatewayMetrics.recordAuthEvent({ provider: 'local', action: 'login', outcome: 'failure' });
         return next(err);
       }
     },
@@ -102,8 +107,10 @@ export function createAuthController(authService, cookieConfig = env.authCookie)
           metadata: getRequestMetadata(req)
         });
         attachRefreshCookie(res, result.refreshToken, result.refreshExpiresAt, cookieConfig);
+        gatewayMetrics.recordAuthEvent({ provider: 'google', action: 'google_auth', outcome: 'success' });
         return res.status(200).json(toSafeClientSessionPayload(result));
       } catch (err) {
+        gatewayMetrics.recordAuthEvent({ provider: 'google', action: 'google_auth', outcome: 'failure' });
         return next(err);
       }
     },
@@ -121,8 +128,10 @@ export function createAuthController(authService, cookieConfig = env.authCookie)
           metadata: getRequestMetadata(req)
         });
         attachRefreshCookie(res, result.refreshToken, result.refreshExpiresAt, cookieConfig);
+        gatewayMetrics.recordAuthEvent({ provider: 'jwt', action: 'refresh', outcome: 'success' });
         return res.status(200).json(toSafeClientSessionPayload(result));
       } catch (err) {
+        gatewayMetrics.recordAuthEvent({ provider: 'jwt', action: 'refresh', outcome: 'failure' });
         if (err.code === 'REFRESH_TOKEN_REUSED' || err.code === 'REFRESH_TOKEN_EXPIRED') {
           clearRefreshCookie(res, cookieConfig);
         }
@@ -140,6 +149,7 @@ export function createAuthController(authService, cookieConfig = env.authCookie)
         const rawRefreshToken = cookieToken || req.body?.refreshToken || null;
         const outcome = await authService.logout({ rawRefreshToken });
         clearRefreshCookie(res, cookieConfig);
+        gatewayMetrics.recordAuthEvent({ provider: 'jwt', action: 'logout', outcome: 'success' });
         return res.status(200).json({
           status: 'ok',
           revoked: outcome.revoked
