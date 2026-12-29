@@ -1,0 +1,12 @@
+apiVersion: 1
+
+providers:
+  - name: NEXUS LMIS Dashboards
+    orgId: 1
+    folder: NEXUS LMIS
+    type: file
+    disableDeletion: false
+    editable: false
+    updateIntervalSeconds: 30
+    options:
+      path: /var/lib/grafana/dashboards

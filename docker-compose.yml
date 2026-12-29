@@ -220,10 +220,121 @@ services:
       retries: 3
       start_period: 10s
 
+  # Optional persistent Kafka ingestion worker (--profile worker)
+  ingestion-worker:
+    profiles: ["worker"]
+    build:
+      context: .
+      dockerfile: backend/ingestion-service/Dockerfile
+    container_name: nexus-ingestion-worker
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      STRICT_PRODUCTION_SECRETS: ${STRICT_PRODUCTION_SECRETS:-true}
+      INGESTION_WORKER_PORT: 9100
+      MONGO_DB_NAME: ${MONGO_DB_NAME:-nexus_lmis}
+      MONGODB_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME:-nexus_admin}:${MONGO_INITDB_ROOT_PASSWORD:-change_me_mongo_password}@mongodb:27017/${MONGO_DB_NAME:-nexus_lmis}?authSource=admin
+      REDIS_URL: redis://:${REDIS_PASSWORD:-change_me_redis_password}@redis:6379
+      KAFKA_BROKERS: kafka:9092
+      KAFKA_CLIENT_ID: ${KAFKA_CLIENT_ID:-nexus-lmis}-worker
+      KAFKA_CONSUMER_GROUP: ${KAFKA_CONSUMER_GROUP:-nexus-ingestion-workers}
+      KAFKA_TOPIC_PARTITIONS: ${KAFKA_TOPIC_PARTITIONS:-3}
+      KAFKA_TOPIC_REPLICATION_FACTOR: ${KAFKA_TOPIC_REPLICATION_FACTOR:-1}
+      KAFKA_REQUEST_TIMEOUT_MS: ${KAFKA_REQUEST_TIMEOUT_MS:-5000}
+      KAFKA_MAX_RETRIES: ${KAFKA_MAX_RETRIES:-3}
+      KAFKA_RETRY_BASE_DELAY_MS: ${KAFKA_RETRY_BASE_DELAY_MS:-250}
+      KAFKA_RETRY_MAX_DELAY_MS: ${KAFKA_RETRY_MAX_DELAY_MS:-5000}
+      KAFKA_PROCESSING_LEASE_MS: ${KAFKA_PROCESSING_LEASE_MS:-120000}
+      KAFKA_SSL: ${KAFKA_SSL:-false}
+    volumes:
+      - ./data/sample:/app/data/sample:ro
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - nexus-internal
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:9100/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # Optional Prometheus & Grafana observability stack (--profile monitoring)
+  prometheus:
+    profiles: ["monitoring"]
+    image: prom/prometheus:v2.55.1
+    container_name: nexus-prometheus
+    restart: unless-stopped
+    logging: *default-logging
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=7d"
+    volumes:
+      - ./infrastructure/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infrastructure/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - nexus_prometheus_data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    networks:
+      - nexus-internal
+      - nexus-edge
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:9090/-/healthy || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  grafana:
+    profiles: ["monitoring"]
+    image: grafana/grafana:11.4.0
+    container_name: nexus-grafana
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change_me_grafana_password}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./infrastructure/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infrastructure/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - nexus_grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3001:3000"
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    networks:
+      - nexus-internal
+      - nexus-edge
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
 volumes:
   nexus_mongo_data:
   nexus_redis_data:
   nexus_kafka_data:
+  nexus_prometheus_data:
+  nexus_grafana_data:
 
 networks:
   nexus-internal:

@@ -21,6 +21,7 @@ jobs:
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      - run: npm run lint
       - run: npm test
       - run: npm run build
 
@@ -38,6 +39,7 @@ jobs:
           cache: "npm"
           cache-dependency-path: backend/api-gateway/package-lock.json
       - run: npm ci
+      - run: npm run lint
       - run: npm test
 
   intelligence-service:
@@ -54,6 +56,7 @@ jobs:
           cache: "npm"
           cache-dependency-path: backend/intelligence-service/package-lock.json
       - run: npm ci
+      - run: npm run lint
       - run: npm test
 
   ingestion-service:
@@ -70,11 +73,21 @@ jobs:
           cache: "npm"
           cache-dependency-path: backend/ingestion-service/package-lock.json
       - run: npm ci
+      - run: npm run lint
       - run: npm test
 
   docker-compose-validate:
-    name: Validate Docker Compose
+    name: Validate Docker Compose & Monitoring Config
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: cp .env.example .env && docker compose config -q
+      - run: |
+          cp .env.example .env
+          docker compose config -q
+          docker compose -f docker-compose.yml -f infrastructure/docker/docker-compose.dev.yml config -q
+          docker compose --profile worker config -q
+          docker compose --profile monitoring config -q
+          docker compose --profile worker --profile monitoring config -q
+      - run: |
+          docker run --rm --entrypoint promtool -v "$PWD/infrastructure/prometheus:/etc/prometheus:ro" prom/prometheus:v2.55.1 check config /etc/prometheus/prometheus.yml
+          docker run --rm --entrypoint promtool -v "$PWD/infrastructure/prometheus:/etc/prometheus:ro" prom/prometheus:v2.55.1 check rules /etc/prometheus/alerts.yml

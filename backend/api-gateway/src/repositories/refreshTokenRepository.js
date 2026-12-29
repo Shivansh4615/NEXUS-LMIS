@@ -59,11 +59,14 @@ export class InMemoryRefreshTokenRepository {
     let count = 0;
     for (const [hash, doc] of this.byHash.entries()) {
       if (doc.tokenFamilyId === tokenFamilyId) {
-        if (doc.revokedAt === null || reason === 'reuse_detected') {
+        if (doc.revokedAt === null || reason === 'reuse_detected' || reason === 'logout') {
           this.byHash.set(hash, {
             ...doc,
             revokedAt: doc.revokedAt || revokedAt,
-            revokedReason: reason === 'reuse_detected' ? reason : doc.revokedReason || reason
+            revokedReason:
+              reason === 'reuse_detected' || reason === 'logout'
+                ? reason
+                : doc.revokedReason || reason
           });
           count += 1;
         }
@@ -104,10 +107,10 @@ export class MongoRefreshTokenRepository {
   async rotateToken({ oldTokenHash, newTokenDoc, rotatedAt = new Date() }) {
     const col = await this._col();
 
-    // Pre-fence: reject immediately if the family was already marked compromised
+    // Pre-fence: reject immediately if the family was already marked compromised or logged out
     const priorCompromise = await col.countDocuments({
       tokenFamilyId: newTokenDoc.tokenFamilyId,
-      revokedReason: { $in: ['reuse_detected', 'invalid_user'] }
+      revokedReason: { $in: ['reuse_detected', 'invalid_user', 'logout'] }
     });
     if (priorCompromise > 0) {
       await this.revokeFamily(newTokenDoc.tokenFamilyId, 'reuse_detected', rotatedAt);
@@ -136,10 +139,10 @@ export class MongoRefreshTokenRepository {
 
     await this.saveToken(newTokenDoc);
 
-    // Post-insert fence: closes race window if concurrent loser ran revokeFamily before insert completed
+    // Post-insert fence: closes race window if concurrent loser or logout ran revokeFamily before insert completed
     const postCompromise = await col.countDocuments({
       tokenFamilyId: newTokenDoc.tokenFamilyId,
-      revokedReason: { $in: ['reuse_detected', 'invalid_user'] }
+      revokedReason: { $in: ['reuse_detected', 'invalid_user', 'logout'] }
     });
     if (postCompromise > 0) {
       await col.updateMany(
@@ -163,9 +166,11 @@ export class MongoRefreshTokenRepository {
 
   async revokeFamily(tokenFamilyId, reason = 'reuse_detected', revokedAt = new Date()) {
     const col = await this._col();
-    // Mark ALL docs in family with reuse_detected when compromised so concurrent post-insert fences catch it
+    // Mark ALL docs in family when compromised or logged out so concurrent post-insert fences catch it
     const filter =
-      reason === 'reuse_detected' ? { tokenFamilyId } : { tokenFamilyId, revokedAt: null };
+      reason === 'reuse_detected' || reason === 'logout'
+        ? { tokenFamilyId }
+        : { tokenFamilyId, revokedAt: null };
     const updateRes = await col.updateMany(filter, {
       $set: { revokedAt, revokedReason: reason }
     });

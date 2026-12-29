@@ -1,3 +1,5 @@
+import { intelligenceMetrics } from '../observability/metrics.js';
+
 function correlationIdFrom(req) {
   return typeof req.headers['x-correlation-id'] === 'string'
     ? req.headers['x-correlation-id']
@@ -17,75 +19,39 @@ function sendDecisionResult(res, result) {
   });
 }
 
+function wrapDecision(endpoint, fn) {
+  return async (req, res, next) => {
+    const start = performance.now();
+    try {
+      const result = await fn(req);
+      intelligenceMetrics.observeDecision(endpoint, performance.now() - start, true);
+      sendDecisionResult(res, result);
+    } catch (err) {
+      intelligenceMetrics.observeDecision(endpoint, performance.now() - start, false);
+      next(err);
+    }
+  };
+}
+
 export function createDecisionController(decisionService) {
   return {
-    getModels: async (req, res, next) => {
-      try {
-        sendDecisionResult(res, await decisionService.getModelCatalog(correlationIdFrom(req)));
-      } catch (err) {
-        next(err);
-      }
-    },
-    getDemandForecasts: async (req, res, next) => {
-      try {
-        sendDecisionResult(
-          res,
-          await decisionService.getDemandForecasts(req.query, correlationIdFrom(req))
-        );
-      } catch (err) {
-        next(err);
-      }
-    },
-    getGaps: async (req, res, next) => {
-      try {
-        sendDecisionResult(res, await decisionService.getGaps(req.query, correlationIdFrom(req)));
-      } catch (err) {
-        next(err);
-      }
-    },
-    getShortages: async (req, res, next) => {
-      try {
-        sendDecisionResult(
-          res,
-          await decisionService.getShortages(req.query, correlationIdFrom(req))
-        );
-      } catch (err) {
-        next(err);
-      }
-    },
-    getOversupply: async (req, res, next) => {
-      try {
-        sendDecisionResult(
-          res,
-          await decisionService.getOversupply(req.query, correlationIdFrom(req))
-        );
-      } catch (err) {
-        next(err);
-      }
-    },
-    getAlerts: async (req, res, next) => {
-      try {
-        sendDecisionResult(res, await decisionService.getAlerts(req.query, correlationIdFrom(req)));
-      } catch (err) {
-        next(err);
-      }
-    },
-    getRecommendations: async (req, res, next) => {
-      try {
-        sendDecisionResult(
-          res,
-          await decisionService.getRecommendations(req.query, correlationIdFrom(req))
-        );
-      } catch (err) {
-        next(err);
-      }
-    },
-    getDataSources: async (req, res, next) => {
-      try {
-        sendDecisionResult(res, await decisionService.getDataSources(correlationIdFrom(req)));
-      } catch (err) {
-        next(err);
-      }
-    }
+    getModels: wrapDecision('models', (req) => decisionService.getModelCatalog(correlationIdFrom(req))),
+    getDemandForecasts: wrapDecision('demand_forecast', (req) =>
+      decisionService.getDemandForecasts(req.query, correlationIdFrom(req))
+    ),
+    getGaps: wrapDecision('gaps', (req) => decisionService.getGaps(req.query, correlationIdFrom(req))),
+    getShortages: wrapDecision('shortages', (req) =>
+      decisionService.getShortages(req.query, correlationIdFrom(req))
+    ),
+    getOversupply: wrapDecision('oversupply', (req) =>
+      decisionService.getOversupply(req.query, correlationIdFrom(req))
+    ),
+    getAlerts: wrapDecision('alerts', (req) => decisionService.getAlerts(req.query, correlationIdFrom(req))),
+    getRecommendations: wrapDecision('recommendations', (req) =>
+      decisionService.getRecommendations(req.query, correlationIdFrom(req))
+    ),
+    getDataSources: wrapDecision('data_sources', (req) =>
+      decisionService.getDataSources(correlationIdFrom(req))
+    )
   };
 }

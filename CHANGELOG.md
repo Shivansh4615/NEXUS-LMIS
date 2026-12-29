@@ -2,6 +2,20 @@
 
 All notable changes to **NEXUS LMIS** are documented in this file.
 
+## [1.0.0] - Day 12 Release Preparation (Pre-Tag Integration Candidate)
+
+> Release tag `v1.0.0` and GitHub release are intentionally **not** published yet; pending final review and approval.
+
+### Added
+- **Prometheus Instrumentation (`prom-client`):** Dedicated internal `/metrics` endpoints across `api-gateway` (`:5000`), `intelligence-service` (`:8081`), and `ingestion-worker` (`:9100`) with bounded, low-cardinality normalized route labels (zero PII/tokens/IDs). Public Nginx explicitly blocks `/metrics` and `/internal/` with `404`.
+- **Observability Stack (`--profile monitoring`):** Pinned `prom/prometheus:v2.55.1` (`:9090` localhost-only) with 6 validated alerting rules (`infrastructure/prometheus/alerts.yml`) and pinned `grafana/grafana:11.4.0` (`:3001` localhost-only) auto-provisioning Prometheus datasource and **NEXUS LMIS — System Operations** dashboard.
+- **Persistent Kafka Ingestion Worker (`--profile worker`):** Non-root `backend/ingestion-service/Dockerfile`, internal ops HTTP server (`/health`, `/ready`, `/metrics`), read-only `./data/sample` mount, and graceful `SIGTERM`/`SIGINT` shutdown.
+- **Kafka & Redis Reliability:** Attempt-count **lease fencing** on `markCompleted` and `markRetryableFailure`, durable **completion-event publication recovery** (`completionPublishPending`, deterministic `eventId`, `completionEventPayload`), and bounded non-overlapping periodic recovery sweep (`runRecoverySweep`, `startRecoveryLoop`).
+- **Production Hardening:** Non-root `USER node` across all backend Dockerfiles, `.env.production.example` placeholder template, expanded GitHub Actions CI validating all 5 Compose combinations + `promtool check config` / `check rules` + workspace lint, `docs/observability-and-runbook.md`, and `docs/demonstration-guide.md`.
+
+### Security Fixes
+- **Cookie-level refresh/logout race fix:** `AuthService.logout()` now revokes the entire `tokenFamilyId` (`revokeFamily(..., 'logout')`), and `MongoRefreshTokenRepository` / `InMemoryRefreshTokenRepository` include `'logout'` in pre-/post-insert rotation fences so delayed concurrent `Set-Cookie` refresh responses cannot resurrect a logged-out session (without affecting subsequent legitimate logins).
+
 ## [0.11.0] - Day 11: Geographical Intelligence, Google Sign-In UI, Alerts, Recommendations & Data Sources
 
 ### Added

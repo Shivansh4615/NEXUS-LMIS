@@ -5,10 +5,12 @@ import { env } from './config/env.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { notFoundHandler } from './middleware/notFoundHandler.js';
 import { requestLogger } from './middleware/requestLogger.js';
+import { gatewayMetrics } from './observability/metrics.js';
 import { createApiRouter } from './routes/index.js';
 
 export function createApp(options = {}) {
   const app = express();
+  const metrics = options.metrics || gatewayMetrics;
 
   app.set('trust proxy', env.trustProxy);
   app.use(helmet());
@@ -19,7 +21,11 @@ export function createApp(options = {}) {
     })
   );
   app.use(express.json({ limit: '1mb' }));
+  app.use(metrics.middleware);
   app.use(requestLogger);
+
+  // Internal scrape endpoint (never proxied publicly by Nginx)
+  app.get('/metrics', metrics.handler);
 
   app.use('/api', createApiRouter(options.auth));
 
