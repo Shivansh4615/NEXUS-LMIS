@@ -8,6 +8,32 @@ export const VERSION_KEY_PREFIX = 'nexus:ver';
 export const GENERATION_KEY_PREFIX = 'nexus:gen';
 const GEN_VER_PATTERN = /^[a-f0-9]{8,32}-\d+$/;
 
+/**
+ * Atomically reads or initializes a cache namespace's (generation, version) pair in Redis.
+ * Prevents concurrent readers from ever pairing an old generation ID with a reset version counter.
+ * Compatible with existing ingestion-service INCR calls against nexus:ver:<scope>.
+ */
+export const GET_OR_INIT_NAMESPACE_LUA = `
+local verKey = KEYS[1]
+local genKey = KEYS[2]
+local freshGen = ARGV[1]
+
+local ver = redis.call('GET', verKey)
+if not ver then
+  redis.call('SET', genKey, freshGen)
+  redis.call('SET', verKey, '1')
+  return { freshGen, '1' }
+end
+
+local gen = redis.call('GET', genKey)
+if not gen then
+  redis.call('SET', genKey, freshGen)
+  gen = freshGen
+end
+
+return { gen, ver }
+`;
+
 export const CACHE_SCOPES = Object.freeze({
   OVERVIEW: 'overview',
   GEOGRAPHY: 'geography',
@@ -218,12 +244,24 @@ export class RedisCacheService {
     const verKey = buildVersionKey(scope);
     const genKey = buildGenerationKey(scope);
     try {
+      const freshGen = crypto.randomBytes(8).toString('hex');
+      if (typeof client.eval === 'function') {
+        const result = await client.eval(GET_OR_INIT_NAMESPACE_LUA, {
+          keys: [verKey, genKey],
+          arguments: [freshGen]
+        });
+        if (Array.isArray(result) && result.length >= 2) {
+          const settledGen = String(result[0] || '');
+          const parsedVer = Number.parseInt(String(result[1]), 10);
+          const safeVer = Number.isInteger(parsedVer) && parsedVer >= 0 ? parsedVer : 1;
+          return /^[a-f0-9]{8,32}$/.test(settledGen) ? `${settledGen}-${safeVer}` : safeVer;
+        }
+      }
+
+      // Fallback only for clients without EVAL support (e.g., minimal mocks)
       const rawVer = await client.get(verKey);
       if (rawVer === null || rawVer === undefined) {
-        // Explicit version-key loss: mint a collision-resistant 64-bit random generation ID
-        // (immune to repeated key loss and clock rollbacks) paired with atomic ver=1.
         if (typeof client.set === 'function') {
-          const freshGen = crypto.randomBytes(8).toString('hex');
           const verWon = await client.set(verKey, '1', { NX: true });
           if (verWon) {
             await client.set(genKey, freshGen);
@@ -243,7 +281,6 @@ export class RedisCacheService {
 
       let rawGen = await client.get(genKey);
       if (!rawGen && typeof client.set === 'function') {
-        const freshGen = crypto.randomBytes(8).toString('hex');
         await client.set(genKey, freshGen, { NX: true });
         rawGen = (await client.get(genKey)) || freshGen;
       }

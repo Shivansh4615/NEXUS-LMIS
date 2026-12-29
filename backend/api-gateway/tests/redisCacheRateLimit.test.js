@@ -59,9 +59,25 @@ function createFakeRedis({ failAll = false } = {}) {
       store.set(key, String(next));
       return next;
     },
-    async eval(_script, { keys, arguments: args }) {
+    async eval(script, { keys, arguments: args }) {
       if (failAll) throw new Error('Redis down');
       evalCalls += 1;
+      if (typeof script === 'string' && script.includes('freshGen')) {
+        const [verKey, genKey] = keys;
+        const freshGen = args[0];
+        const ver = store.has(verKey) ? store.get(verKey) : null;
+        if (ver === null) {
+          store.set(genKey, freshGen);
+          store.set(verKey, '1');
+          return [freshGen, '1'];
+        }
+        let gen = store.has(genKey) ? store.get(genKey) : null;
+        if (gen === null) {
+          store.set(genKey, freshGen);
+          gen = freshGen;
+        }
+        return [gen, ver];
+      }
       const key = keys[0];
       const windowMs = Number(args[0]);
       const next = Number(store.get(key) || 0) + 1;

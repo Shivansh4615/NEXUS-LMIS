@@ -241,4 +241,71 @@ describe('v1.0.0 Redis Version-Key Loss Recovery', () => {
     assert.equal(store.get('nexus:gen:overview'), gen3);
     assert.equal(store.get('nexus:ver:overview'), '2');
   });
+
+  it('uses atomic Lua eval so concurrent readers never pair an old generation with a reset version', async () => {
+    const store = new Map();
+    let evalCount = 0;
+    const atomicFakeRedis = {
+      get: async (k) => (store.has(k) ? store.get(k) : null),
+      set: async (k, v, opts) => {
+        if (opts?.NX && store.has(k)) return null;
+        store.set(k, v);
+        return 'OK';
+      },
+      del: async (k) => (store.delete(k) ? 1 : 0),
+      incr: async (k) => {
+        const next = Number(store.get(k) || 0) + 1;
+        store.set(k, String(next));
+        return next;
+      },
+      // Redis executes Lua scripts single-threadedly; run synchronously without await yields
+      eval: async (_script, { keys, arguments: args }) => {
+        evalCount += 1;
+        const [verKey, genKey] = keys;
+        const freshGen = args[0];
+        const ver = store.has(verKey) ? store.get(verKey) : null;
+        if (ver === null) {
+          store.set(genKey, freshGen);
+          store.set(verKey, '1');
+          return [freshGen, '1'];
+        }
+        let gen = store.has(genKey) ? store.get(genKey) : null;
+        if (gen === null) {
+          store.set(genKey, freshGen);
+          gen = freshGen;
+        }
+        return [gen, ver];
+      }
+    };
+
+    const cache = new RedisCacheService({
+      clientProvider: async () => atomicFakeRedis,
+      enabled: true,
+      log: { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
+    });
+
+    const initial = await cache.getNamespaceVersion(CACHE_SCOPES.OVERVIEW);
+    const oldGen = initial.split('-')[0];
+    assert.match(initial, /^[a-f0-9]{16}-1$/);
+
+    // Delete ONLY verKey while oldGen remains in store (worst-case stale-generation hazard)
+    await atomicFakeRedis.del(buildVersionKey(CACHE_SCOPES.OVERVIEW));
+
+    // Fire 20 concurrent namespace lookups
+    const tokens = await Promise.all(
+      Array.from({ length: 20 }, () => cache.getNamespaceVersion(CACHE_SCOPES.OVERVIEW))
+    );
+    const uniqueTokens = new Set(tokens);
+    assert.equal(uniqueTokens.size, 1);
+    const [settledToken] = [...uniqueTokens];
+    const [settledGen, settledVer] = settledToken.split('-');
+    assert.notEqual(settledGen, oldGen);
+    assert.equal(settledVer, '1');
+    assert.ok(evalCount >= 21);
+
+    // Subsequent INCR stays inside settledGen and increments version to 2
+    await cache.invalidateByDataset('job_demand');
+    const afterIncr = await cache.getNamespaceVersion(CACHE_SCOPES.OVERVIEW);
+    assert.equal(afterIncr, `${settledGen}-2`);
+  });
 });
