@@ -214,12 +214,12 @@ The project follows the compressed 12-day roadmap (**Days 1–11 merged to `deve
 
 Captured from the live local Docker Compose stack (`docs/screenshots/`):
 
-- **Auth & Overview:** [login.png](docs/screenshots/login.png) · [overview.png](docs/screenshots/overview.png) · [mobile-dashboard.png](docs/screenshots/mobile-dashboard.png)
+- **Auth & Overview:** [login.png](docs/screenshots/login.png) · [overview.png](docs/screenshots/overview.png) · [tablet-overview.png](docs/screenshots/tablet-overview.png) · [mobile-dashboard.png](docs/screenshots/mobile-dashboard.png)
 - **Analytics & Forecasting:** [demand.png](docs/screenshots/demand.png) · [supply.png](docs/screenshots/supply.png) · [forecasting.png](docs/screenshots/forecasting.png) · [skill-gaps.png](docs/screenshots/skill-gaps.png)
 - **Geography & Decision Support:** [geography.png](docs/screenshots/geography.png) · [alerts.png](docs/screenshots/alerts.png) · [recommendations.png](docs/screenshots/recommendations.png) · [data-sources.png](docs/screenshots/data-sources.png) · [settings.png](docs/screenshots/settings.png)
 - **Observability:** [prometheus-targets.png](docs/screenshots/prometheus-targets.png) · [grafana-operations.png](docs/screenshots/grafana-operations.png)
 
-*(Notes: All figures reflect the synthetic 12-district pilot dataset; `settings.png` shows a temporary QA account removed after capture. Chrome Windows DPI `fullPage` screenshots clip the far-right margin on desktop captures; `grafana-operations.png` was captured while Grafana panel widgets were still painting.)*
+*(Notes: All figures reflect the synthetic 12-district pilot dataset; `settings.png` shows a temporary QA account removed after capture. Chrome Windows DPI `fullPage` screenshots clip the far-right margin on desktop captures. Owner manually verified Google Sign-In works in normal Chrome; the automated isolated-context `gsi/button` HTTP `403` is tracked separately as an unresolved browser-context discrepancy. Not claimed as national-scale production ready.)*
 
 ## 12. Contribution Guidelines
 

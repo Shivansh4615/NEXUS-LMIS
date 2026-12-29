@@ -125,12 +125,13 @@ describe('Day 8 Redis Client Helpers & Cache Service', () => {
     assert.equal(corrupt.hit, false);
     assert.equal(fakeRedis.store.has('bad-key'), false);
 
-    // Version bump invalidation without KEYS * (first INCR bumps missing key from 0 -> 1)
-    assert.equal(await cache.getNamespaceVersion(CACHE_SCOPES.OVERVIEW), 0);
+    // Version bump invalidation without KEYS * (missing key initializes monotonic epoch; INCR advances it strictly)
+    const initialVer = await cache.getNamespaceVersion(CACHE_SCOPES.OVERVIEW);
+    assert.ok(initialVer > 0);
     const inv = await cache.invalidateByDataset('job_demand');
     assert.equal(inv.invalidated, true);
-    assert.equal(inv.versions.overview, 1);
-    assert.equal(await cache.getNamespaceVersion(CACHE_SCOPES.OVERVIEW), 1);
+    assert.equal(inv.versions.overview, initialVer + 1);
+    assert.equal(await cache.getNamespaceVersion(CACHE_SCOPES.OVERVIEW), initialVer + 1);
 
     await cache.del(key);
     assert.equal(await cache.ttl(key), -2);
