@@ -12,7 +12,7 @@ export const TrainingCentreSchema = z.object({
   centreType: z.enum(['govt_iti', 'private_iti', 'pmkvy_centre', 'ssc_partner', 'demo_centre']),
   districtId: z.string().trim().min(1),
   state: z.string().trim().min(1),
-  sectorIds: z.array(z.string().trim().min(1)).min(1),
+  sectorIds: z.array(z.string().trim().min(1).max(60)).min(1).max(30),
   source: z.string().trim().min(1),
   sourceType: SourceTypeSchema,
   isSynthetic: z.boolean()

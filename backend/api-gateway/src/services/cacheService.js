@@ -204,9 +204,22 @@ export class RedisCacheService {
   async getNamespaceVersion(scope) {
     const client = await this._getClient();
     if (!client) return null;
+    const verKey = buildVersionKey(scope);
     try {
-      const raw = await client.get(buildVersionKey(scope));
-      const parsed = raw ? Number.parseInt(raw, 10) : 0;
+      const raw = await client.get(verKey);
+      if (raw === null || raw === undefined) {
+        // Guard against explicit version-key loss: initialize a monotonic epoch version
+        // strictly above prior 0/1/2 counters so stale TTL-bounded entries cannot resurrect.
+        if (typeof client.set === 'function') {
+          const epochVersion = String(Date.now());
+          await client.set(verKey, epochVersion, { NX: true });
+          const settled = await client.get(verKey);
+          const settledParsed = settled ? Number.parseInt(settled, 10) : Number.parseInt(epochVersion, 10);
+          return Number.isInteger(settledParsed) && settledParsed >= 0 ? settledParsed : 0;
+        }
+        return 0;
+      }
+      const parsed = Number.parseInt(raw, 10);
       return Number.isInteger(parsed) && parsed >= 0 ? parsed : 0;
     } catch (error) {
       this.metrics.errors += 1;

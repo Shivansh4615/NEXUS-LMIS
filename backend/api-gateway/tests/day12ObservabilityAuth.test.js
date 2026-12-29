@@ -6,6 +6,7 @@ import { createGatewayMetrics, normalizeRouteLabel } from '../src/observability/
 import { InMemoryRefreshTokenRepository } from '../src/repositories/refreshTokenRepository.js';
 import { InMemoryUserRepository } from '../src/repositories/userRepository.js';
 import { AuthService } from '../src/services/authService.js';
+import { CACHE_SCOPES, RedisCacheService, buildVersionKey } from '../src/services/cacheService.js';
 import { TokenService } from '../src/services/tokenService.js';
 
 function createIsolatedAuth() {
@@ -117,5 +118,104 @@ describe('Day 12 Server-Side Refresh-Cookie & Logout Ordering Races', () => {
     const refreshed = await authService.refresh({ rawRefreshToken: newSessionToken });
     assert.ok(refreshed.accessToken);
     assert.ok(refreshed.refreshToken);
+  });
+
+  it('prevents stale Set-Cookie resurrection via real HTTP cookie jar ordering', async () => {
+    const { authService, tokenService, userRepository, refreshTokenRepository } = createIsolatedAuth();
+    const app = createApp({
+      auth: { authService, tokenService, userRepository, refreshTokenRepository }
+    });
+
+    const extractCookie = (res) => {
+      const setCookies = res.headers['set-cookie'] || [];
+      const line = setCookies.find((c) => c.startsWith('nexus_refresh_token='));
+      return line ? line.split(';')[0] : null;
+    };
+
+    // 1. Register -> cookie T1
+    const reg = await request(app).post('/api/auth/register').send({
+      name: 'Cookie Jar Tester',
+      email: 'cookiejar@nexus.test',
+      password: 'StrongPassword!2026'
+    });
+    assert.equal(reg.status, 201);
+    const cookieT1 = extractCookie(reg);
+    assert.ok(cookieT1);
+
+    // 2. Refresh T1 rotates to T2 (hold Set-Cookie T2 as delayed response)
+    const refreshRes = await request(app).post('/api/auth/refresh').set('Cookie', cookieT1).send({});
+    assert.equal(refreshRes.status, 200);
+    const delayedCookieT2 = extractCookie(refreshRes);
+    assert.ok(delayedCookieT2);
+    assert.notEqual(cookieT1, delayedCookieT2);
+
+    // 3. Logout carrying T1 arrives BEFORE delayed T2 -> revokes entire family + clears cookie
+    const logoutRes = await request(app).post('/api/auth/logout').set('Cookie', cookieT1).send({});
+    assert.equal(logoutRes.status, 200);
+    assert.match(logoutRes.headers['set-cookie'][0], /nexus_refresh_token=;/);
+
+    // 4. Browser applies delayed Set-Cookie T2 and sends T2 on next hard refresh -> MUST get 401 + cookie cleared
+    const resurrectAttempt = await request(app).post('/api/auth/refresh').set('Cookie', delayedCookieT2).send({});
+    assert.equal(resurrectAttempt.status, 401);
+    assert.equal(resurrectAttempt.body?.error?.code, 'REFRESH_TOKEN_REUSED');
+    assert.match(resurrectAttempt.headers['set-cookie'][0], /nexus_refresh_token=;/);
+
+    // 5. Subsequent legitimate login (F2) stays completely valid even if old logout(T1) replays
+    const relogin = await request(app).post('/api/auth/login').send({
+      email: 'cookiejar@nexus.test',
+      password: 'StrongPassword!2026'
+    });
+    assert.equal(relogin.status, 200);
+    const cookieF2 = extractCookie(relogin);
+    await request(app).post('/api/auth/logout').set('Cookie', cookieT1).send({});
+    const f2Refresh = await request(app).post('/api/auth/refresh').set('Cookie', cookieF2).send({});
+    assert.equal(f2Refresh.status, 200);
+  });
+});
+
+describe('v1.0.0 Redis Version-Key Loss Recovery', () => {
+  it('initializes a monotonic epoch version on explicit DEL instead of resetting to 0 and resurrecting stale cache', async () => {
+    const store = new Map();
+    const fakeRedis = {
+      get: async (k) => (store.has(k) ? store.get(k) : null),
+      set: async (k, v, opts) => {
+        if (opts?.NX && store.has(k)) return null;
+        store.set(k, v);
+        return 'OK';
+      },
+      del: async (k) => (store.delete(k) ? 1 : 0),
+      incr: async (k) => {
+        const next = Number(store.get(k) || 0) + 1;
+        store.set(k, String(next));
+        return next;
+      }
+    };
+
+    const cache = new RedisCacheService({
+      clientProvider: async () => fakeRedis,
+      enabled: true,
+      log: { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
+    });
+
+    // Seed stale entry at legacy version 0
+    store.set('nexus:ver:overview', '0');
+    const first = await cache.getOrCompute({
+      scope: CACHE_SCOPES.OVERVIEW,
+      compute: async () => ({ total: 100 })
+    });
+    assert.equal(first.cacheStatus, 'MISS');
+    assert.equal(first.data.total, 100);
+
+    // Explicitly lose the version key while stale v0 entry stays in Redis
+    await fakeRedis.del(buildVersionKey(CACHE_SCOPES.OVERVIEW));
+
+    // Must NOT read stale v0 value — must initialize monotonic epoch version and MISS
+    const afterLoss = await cache.getOrCompute({
+      scope: CACHE_SCOPES.OVERVIEW,
+      compute: async () => ({ total: 200 })
+    });
+    assert.equal(afterLoss.cacheStatus, 'MISS');
+    assert.equal(afterLoss.data.total, 200);
+    assert.ok(Number(store.get('nexus:ver:overview')) > 1000000000000);
   });
 });

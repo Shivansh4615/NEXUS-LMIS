@@ -22,7 +22,7 @@ export const JobDemandSchema = z
     jobTitle: z.string().trim().min(1),
     sectorId: z.string().trim().min(1),
     tradeId: z.string().trim().min(1),
-    requiredSkills: z.array(z.string().trim().min(1)).min(1),
+    requiredSkills: z.array(z.string().trim().min(1).max(120)).min(1).max(50),
     districtId: z.string().trim().min(1),
     state: z.string().trim().min(1),
     vacancyCount: z.number().int().nonnegative(),
